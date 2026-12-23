@@ -1,0 +1,16 @@
+name: flutter_local_notifications_windows
+description: The Dart half of flutter_local_notifications_windows. See README.md.
+version: 4.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_local_notifications_platform_interface: ^13.0.0
+  meta: ^1.11.0
+  timezone: ^0.11.0
+  xml: ">=6.5.0 <8.0.0"
