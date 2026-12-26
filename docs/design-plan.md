@@ -127,12 +127,32 @@ Defaults picked by Claude, not yet confirmed by Nishan (the numbers are in `lib/
 
 Not built: workout notifications, sounds, weight tracking and progress charts.
 
+### Workouts to start at any time
+
+Agreed with Nishan and built 2026-12-26. Not tried on the phone yet. They are next to the loop and the planned workouts above, which did not change.
+
+- Six workouts: Running, Walking, Cycling, Jump rope, Weight training and Stretching (first called Yoga). Nishan can add more: a name, an icon, and timer or sets and reps.
+- Every workout has a clock that counts up, with pause. It follows the phone's clock, so closing the app doesn't stop it. Jump rope can save a number of jumps at the end.
+- Weight training: own exercises, reps typed for each set and filled in from last time, and a rest timer between sets.
+- "Last 7 days" in The Forge has one row for each day. The "Workouts" calendar on the profile goes back to the first workout. Both open the same page for a day.
+- Finished workouts are kept for good. There is no undo or delete, so Finish first shows what will be saved.
+- Health Connect: steps, distance and runs are only read, never written, when the app opens or comes back. They are also saved in the app. Android gives at most 30 days from before connecting.
+
+Defaults picked by Claude, not yet confirmed by Nishan:
+
+- They give 25 XP like planned workouts and share the limit of 2 a day. One on the timer needs at least 1 minute (`shortestWorkoutWithXp` in `lib/levels/xp_config.dart`).
+- Runs from Health Connect show in the days and the calendar, but give no XP and no streak day.
+- A run that was also timed in the app shows once, with the time from the app and the distance from Health Connect.
+- A workout counts for the day it was started.
+- The rest is 60 seconds until changed. The calendar is brighter from 15, 30 and 60 minutes.
+
 ## Profile
 
 Approved by Nishan and built 2026-12-23. It opens from the avatar on the dashboard. A screenshot with made-up data is in `docs/screenshots/`.
 
 - An original pixel-art avatar, drawn in code in layers (`lib/screens/avatar.dart`), with level, title, total XP and longest streak.
 - "Medicine and reminders", right under the main numbers and always there, also with no medicine added or when the saved XP can't be read (moved here from Today for Nishan, 2026-12-24).
+- A green calendar of workouts, like the one on GitHub (2026-12-26). See The Forge.
 - A neon calendar of the last 12 months, ending today. More XP glows brighter and the XP is written on each day. Tapping a day shows its date and XP.
 - Badges for what the app already does, listed in `lib/levels/badges.dart`: first task, first learning step, 3 and 7 days in a row, first finished checklist, first boss and level 5. There are none for taking medicine on time or for the number of doses. Undoing the tap that earned a badge takes it back.
 

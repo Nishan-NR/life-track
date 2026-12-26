@@ -3,14 +3,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/day.dart';
 import '../core/today.dart';
+import '../forge/activity_controller.dart';
+import '../forge/day_log.dart';
 import '../forge/forge_controller.dart';
 import '../forge/session.dart';
 import '../forge/workout.dart';
 import '../theme/app_theme.dart';
+import 'activity_widgets.dart';
 import 'home_shell.dart';
 import 'neon.dart';
 import 'session_screen.dart';
 import 'task_actions.dart';
+
+String? startedPlannedWorkout(WidgetRef ref) =>
+    ref.read(forgeProvider).value?.session?.workout.name;
 
 /// Starts a workout and opens it. If another one is started, says so.
 Future<void> startWorkout(
@@ -19,11 +25,11 @@ Future<void> startWorkout(
   PlannedWorkout planned, {
   bool short = false,
 }) async {
-  final session = ref.read(forgeProvider).value?.session;
-  if (session != null) {
+  final open = startedWorkout(ref);
+  if (open != null) {
     return showNote(
       ScaffoldMessenger.of(context),
-      '"${session.workout.name}" is still open. Finish or stop it first.',
+      '"$open" is still open. Finish or stop it first.',
     );
   }
   final started = await saveChange(
@@ -169,6 +175,34 @@ class TodayWorkouts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    final logs = ref.watch(activityProvider).value?.logs ?? const [];
+    return Column(
+      children: [
+        const OpenActivityCard(),
+        const _TodayPlanned(),
+        for (final l in logs)
+          if (l.day == today)
+            NeonCard(
+              color: AppColors.accentCard,
+              padding: const EdgeInsets.all(12),
+              child: ActionRow(
+                icon: Icons.check_circle,
+                iconColor: AppColors.green,
+                title: l.activity.name,
+                text: DoneWorkout.of(l).summary,
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _TodayPlanned extends ConsumerWidget {
+  const _TodayPlanned();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final forge = ref.watch(forgeProvider);
     if (forge.hasError) {
       return LoadProblem(
@@ -257,11 +291,11 @@ class FinishedCard extends ConsumerWidget {
 
 /// Opens the workout again, as it was before Finish.
 Future<void> undoFinish(BuildContext context, WidgetRef ref, String id) async {
-  final session = ref.read(forgeProvider).value?.session;
-  if (session != null) {
+  final open = startedWorkout(ref);
+  if (open != null) {
     return showNote(
       ScaffoldMessenger.of(context),
-      '"${session.workout.name}" is still open. Finish or stop it first.',
+      '"$open" is still open. Finish or stop it first.',
     );
   }
   await saveChange(context, ref.read(forgeProvider.notifier).undoFinish(id));

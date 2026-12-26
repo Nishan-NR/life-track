@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'forge/android_health.dart';
+import 'forge/health.dart';
 import 'medicine/medicine_controller.dart';
 import 'reminders/android_reminders.dart';
 import 'screens/home_shell.dart';
@@ -20,6 +22,9 @@ Future<void> main() async {
     overrides: [
       if (reminders != null)
         reminderPlatformProvider.overrideWithValue(reminders),
+      // Health Connect is also only on Android.
+      if (reminders != null)
+        healthPlatformProvider.overrideWithValue(AndroidHealth()),
     ],
   );
 

@@ -3,11 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/day.dart';
 import '../core/today.dart';
+import '../forge/activity_controller.dart';
 import '../forge/forge_controller.dart';
 import '../forge/forge_data.dart';
 import '../forge/session.dart';
 import '../forge/workout.dart';
 import '../theme/app_theme.dart';
+import 'activity_widgets.dart';
+import 'day_screen.dart';
 import 'forge_widgets.dart';
 import 'home_shell.dart';
 import 'loop_editor.dart';
@@ -41,13 +44,29 @@ class ForgeScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        if (workouts.isEmpty)
+        const OpenActivityCard(),
+        _Today(data, today),
+        for (final p in data.earlier(today)) _Earlier(p),
+        if (ref.watch(activityProvider).hasError)
+          LoadProblem(
+            what: 'workouts',
+            onRetry: () => ref.invalidate(activityProvider),
+          )
+        else ...const [
+          SectionTitle('Start a workout'),
+          ActivityGrid(),
+          SectionTitle('Last 7 days'),
+          LastSevenDays(),
+          HealthNotice(),
+        ],
+        if (workouts.isEmpty) ...[
+          const SectionTitle('Plans and loops'),
           NeonCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Make your first workout, then plan it for a date or put it '
+                  'Make a workout with your own exercises, then plan it for a date or put it '
                   'in a loop.',
                   style: quiet,
                 ),
@@ -56,14 +75,13 @@ class ForgeScreen extends ConsumerWidget {
               ],
             ),
           ),
-        _Today(data, today),
-        for (final p in data.earlier(today)) _Earlier(p),
+        ],
         if (workouts.isNotEmpty) ...[
           const SectionTitle('Next 7 days'),
           _Week(today),
           const SectionTitle('Your loop'),
           _LoopCard(data.plan),
-          SectionTitle('Workouts', trailing: '${workouts.length}'),
+          SectionTitle('Workouts to plan', trailing: '${workouts.length}'),
           for (final w in workouts) _WorkoutTile(w, key: ValueKey(w.id)),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -71,7 +89,7 @@ class ForgeScreen extends ConsumerWidget {
           ),
         ],
         if (data.history.isNotEmpty) ...[
-          SectionTitle('History', trailing: '${data.history.length}'),
+          SectionTitle('Planned workouts done', trailing: '${data.history.length}'),
           for (final h in data.history.take(3)) HistoryTile(h),
           if (data.history.length > 3)
             Padding(
@@ -496,7 +514,7 @@ class WorkoutHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(forgeProvider).value?.history ?? const [];
     return Scaffold(
-      appBar: AppBar(title: const Text('Workout history')),
+      appBar: AppBar(title: const Text('Planned workouts done')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

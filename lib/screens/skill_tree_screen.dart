@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/today.dart';
+import '../forge/activity_controller.dart';
 import '../forge/forge_controller.dart';
 import '../levels/level_progress.dart';
 import '../levels/levels_controller.dart';
@@ -30,6 +31,7 @@ void reloadXp(WidgetRef ref) {
   ref.invalidate(tasksProvider);
   ref.invalidate(medicineProvider);
   ref.invalidate(forgeProvider);
+  ref.invalidate(activityProvider);
   ref.invalidate(questsProvider);
   ref.invalidate(streakLogProvider);
   ref.invalidate(savedLevelsProvider);

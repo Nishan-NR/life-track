@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/today.dart';
 import '../data/json_store.dart';
+import '../forge/activity_controller.dart';
 import '../forge/forge_controller.dart';
 import '../medicine/medicine_controller.dart';
 import '../quests/quests.dart';
@@ -29,6 +30,7 @@ final xpLedgerProvider = FutureProvider<XpLedger>((ref) async {
     ref.watch(tasksProvider.future),
     ref.watch(medicineProvider.future),
     ref.watch(forgeProvider.future),
+    ref.watch(activityProvider.future),
     ref.watch(savedLevelsProvider.future),
     ref.watch(questsProvider.future),
     ref.watch(streakLogProvider.future),

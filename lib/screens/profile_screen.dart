@@ -11,10 +11,11 @@ import 'home_shell.dart';
 import 'medicine_screen.dart';
 import 'neon.dart';
 import 'skill_tree_screen.dart';
+import 'workout_calendar.dart';
 import 'year_calendar.dart';
 
-/// Level, total XP, longest streak, the way to the medicine page, the last 12
-/// months and badges.
+/// Level, total XP, longest streak, the way to the medicine page, the workout
+/// calendar, the XP of the last 12 months and badges.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -47,7 +48,9 @@ class ProfileScreen extends ConsumerWidget {
         children: [
           _Header(now, facts.longestStreak),
           const _MedicineEntry(),
-          const SectionTitle('Last 12 months'),
+          const SectionTitle('Workouts'),
+          const NeonCard(child: WorkoutCalendar()),
+          const SectionTitle('XP in the last 12 months'),
           NeonCard(
             child: YearCalendar(
               today: ref.watch(todayProvider),

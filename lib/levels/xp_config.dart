@@ -36,6 +36,11 @@ const stepXp = 40;
 const workoutXp = 25;
 const workoutsWithXpPerDay = 2;
 
+/// A workout on the timer, such as a run, gives XP from this many seconds.
+/// Shorter ones are still saved and count as a streak day. Default picked by
+/// Claude, NOT confirmed by Nishan.
+const shortestWorkoutWithXp = 60;
+
 /// XP for beating a level's boss. The streak bonus is not added to it.
 const challengeXp = 200;
 

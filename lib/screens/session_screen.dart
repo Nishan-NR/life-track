@@ -18,6 +18,29 @@ Future<void> openSession(BuildContext context) => Navigator.push(
       MaterialPageRoute<void>(builder: (_) => const SessionScreen()),
     );
 
+/// Asks before a started workout is dropped.
+Future<bool> confirmStop(BuildContext context, {String more = ''}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Stop this workout?'),
+        content: Text(
+          "It won't be saved in your history and gives no XP.$more",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Stop workout'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep going'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
 /// The started workout. Every tap is saved, so it can be left at any time.
 class SessionScreen extends ConsumerWidget {
   const SessionScreen({super.key});
@@ -91,7 +114,11 @@ class SessionScreen extends ConsumerWidget {
                         ),
                       ),
                       if (timer != null)
-                        _TimerCard(timer, key: ValueKey(timer.until)),
+                        TimerCard(
+                          timer,
+                          key: ValueKey(timer.until),
+                          onStop: controller.stopTimer,
+                        ),
                       for (var i = 0; i < session.ticks.length; i++)
                         _ExerciseCard(session, i, isCurrent: i == current),
                     ],
@@ -142,27 +169,11 @@ class SessionScreen extends ConsumerWidget {
   }
 
   Future<void> _stop(BuildContext context, WidgetRef ref) async {
-    final stop = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Stop this workout?'),
-        content: const Text(
-          "It won't be saved in your history and gives no XP. Your plan stays "
-          'as it is, so you can start it again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Stop workout'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep going'),
-          ),
-        ],
-      ),
+    final stop = await confirmStop(
+      context,
+      more: ' Your plan stays as it is, so you can start it again.',
     );
-    if (stop != true || !context.mounted) return;
+    if (!stop || !context.mounted) return;
     final saved =
         await saveChange(context, ref.read(forgeProvider.notifier).discard());
     if (saved && context.mounted) Navigator.pop(context);
@@ -244,16 +255,18 @@ class _ExerciseCard extends ConsumerWidget {
   }
 }
 
-class _TimerCard extends ConsumerStatefulWidget {
-  const _TimerCard(this.timer, {super.key});
+/// Counts down a rest or a set.
+class TimerCard extends ConsumerStatefulWidget {
+  const TimerCard(this.timer, {super.key, required this.onStop});
 
   final SetTimer timer;
+  final Future<void> Function() onStop;
 
   @override
-  ConsumerState<_TimerCard> createState() => _TimerCardState();
+  ConsumerState<TimerCard> createState() => _TimerCardState();
 }
 
-class _TimerCardState extends ConsumerState<_TimerCard> {
+class _TimerCardState extends ConsumerState<TimerCard> {
   late int _left = _leftNow();
   Timer? _tick;
 
@@ -285,7 +298,6 @@ class _TimerCardState extends ConsumerState<_TimerCard> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final SetTimer(:isRest, :seconds) = widget.timer;
-    final controller = ref.read(forgeProvider.notifier);
     if (_left == 0) {
       return Semantics(
         liveRegion: true,
@@ -319,7 +331,7 @@ class _TimerCardState extends ConsumerState<_TimerCard> {
                 ),
               ),
               TextButton(
-                onPressed: () => saveChange(context, controller.stopTimer()),
+                onPressed: () => saveChange(context, widget.onStop()),
                 child: Text(isRest ? 'Skip rest' : 'Stop timer'),
               ),
             ],

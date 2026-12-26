@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/day.dart';
 import '../data/json_store.dart';
+import '../forge/activity.dart';
+import '../forge/activity_repository.dart';
 import '../forge/forge_data.dart';
 import '../forge/forge_repository.dart';
 import '../medicine/dose_record.dart';
@@ -55,12 +57,17 @@ class XpRepository {
     final medicine =
         await read(MedicineRepository(_store).load, const MedicineData());
     final forge = await read(ForgeRepository(_store).load, const ForgeData());
+    final activities =
+        await read(ActivityRepository(_store).load, const ActivityData());
     final log = await read(() => StreakLog.load(_store), null);
     final taken = await read(() => _taken(medicine), const <Day, int>{});
     return XpLedger(
       tasks: await read(() => _tasks(book), const []),
       doses: await read(() => _doses(medicine), const []),
-      workouts: [for (final h in forge.history) h.award],
+      workouts: [
+        for (final h in forge.history) h.award,
+        for (final l in activities.logs) l.award,
+      ],
       quests: await read(_quests, const []),
       steps: await read(_steps, const []),
       bosses: await read(_bosses, const []),
