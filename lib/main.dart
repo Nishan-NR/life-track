@@ -26,7 +26,7 @@ Future<void> main() async {
   if (reminders != null) {
     try {
       await reminders.start(
-        onOpened: () => container.read(homeTabProvider.notifier).show(0),
+        onOpened: () => openToday(container),
       );
     } catch (e, stack) {
       // The app still works. Setting reminders will fail and show a warning.
@@ -59,6 +59,7 @@ class LifeTrackApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Life_Track',
+        navigatorKey: appNavigator,
         debugShowCheckedModeBanner: false,
         // Always dark, whatever the phone's own setting.
         theme: appTheme,

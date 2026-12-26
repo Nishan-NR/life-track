@@ -40,7 +40,7 @@ void main() {
     await controller.add('Dentist', Day(2027, 3, 5));
     final id = first.read(tasksProvider).requireValue.first.id;
     await controller.toggleHighlight(id);
-    await controller.toggleDone(id);
+    await controller.setDone(id, done: true);
     first.dispose();
 
     final tasks = await openApp(SharedPreferencesJsonStore())
@@ -106,7 +106,7 @@ void main() {
   });
 
   test('damaged or newer data is never overwritten', () async {
-    for (final text in ['[1]', '{"version":2,"items":[]}', '{"version":1}', '{']) {
+    for (final text in ['[1]', '{"version":3,"items":[]}', '{"version":1}', '{']) {
       final store = FakeStore()..saved['tasks'] = text;
       final controller = openApp(store).read(tasksProvider.notifier);
       await expectLater(controller.add('A', today), throwsFormatException,

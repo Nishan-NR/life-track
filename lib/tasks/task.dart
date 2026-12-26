@@ -11,6 +11,17 @@ enum Difficulty {
   final String label;
 }
 
+/// Throws a [FormatException] if it is unknown.
+Difficulty difficultyFrom(String? name) => name == null
+    ? Difficulty.medium
+    : Difficulty.values.firstWhere(
+        (d) => d.name == name,
+        orElse: () => throw FormatException('Unknown difficulty', name),
+      );
+
+/// Which repeating to-do a task comes from, and the day it was meant for.
+typedef RepeatDay = ({String id, Day day});
+
 class Task {
   const Task({
     required this.id,
@@ -21,6 +32,7 @@ class Task {
     this.doneOn,
     this.award,
     this.doneBeforeXp = false,
+    this.repeat,
   });
 
   factory Task.fromJson(Map<String, Object?> json) => Task(
@@ -28,13 +40,7 @@ class Task {
         title: json['title'] as String,
         day: Day.parse(json['day'] as String),
         highlighted: json['highlighted'] as bool? ?? false,
-        difficulty: switch (json['difficulty'] as String?) {
-          null => Difficulty.medium,
-          final name => Difficulty.values.firstWhere(
-              (d) => d.name == name,
-              orElse: () => throw FormatException('Unknown difficulty', name),
-            ),
-        },
+        difficulty: difficultyFrom(json['difficulty'] as String?),
         doneOn: switch (json['doneOn']) {
           final String text => Day.parse(text),
           _ => null,
@@ -44,6 +50,13 @@ class Task {
           final award => XpAward.fromJson(award),
         },
         doneBeforeXp: json['doneBeforeXp'] as bool? ?? false,
+        repeat: switch (json['repeat'] as Map<String, Object?>?) {
+          null => null,
+          final repeat => (
+              id: repeat['id'] as String,
+              day: Day.parse(repeat['day'] as String),
+            ),
+        },
       );
 
   final String id;
@@ -64,6 +77,13 @@ class Task {
   /// Whether it was first ticked off before the app had XP. Such a task never
   /// gives XP, even if it is ticked again.
   final bool doneBeforeXp;
+
+  /// Set if this is one day of a repeating to-do.
+  final RepeatDay? repeat;
+
+  /// Whether this still is a day of its repeat. Once it is moved to another
+  /// date, it is a to-do of its own.
+  bool get isRepeat => repeat != null && repeat!.day == day;
 
   bool get isDone => doneOn != null;
 
@@ -115,6 +135,7 @@ class Task {
         doneOn: doneOn,
         award: award,
         doneBeforeXp: doneBeforeXp ?? this.doneBeforeXp,
+        repeat: repeat,
       );
 
   Map<String, Object?> toJson() => {
@@ -126,5 +147,33 @@ class Task {
         if (doneOn != null) 'doneOn': '$doneOn',
         if (award != null) 'award': award!.toJson(),
         if (doneBeforeXp) 'doneBeforeXp': true,
+        if (repeat case final repeat?)
+          'repeat': {'id': repeat.id, 'day': '${repeat.day}'},
+      };
+}
+
+/// A task that was dropped or moved off [day] on that day or later.
+class GoneTask {
+  const GoneTask(this.id, this.day, this.doneOn);
+
+  factory GoneTask.fromJson(Map<String, Object?> json) => GoneTask(
+        json['id'] as String,
+        Day.parse(json['day'] as String),
+        switch (json['doneOn']) {
+          final String text => Day.parse(text),
+          _ => null,
+        },
+      );
+
+  final String id;
+  final Day day;
+
+  /// Set if it was already done.
+  final Day? doneOn;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'day': '$day',
+        if (doneOn != null) 'doneOn': '$doneOn',
       };
 }

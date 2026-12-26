@@ -21,7 +21,7 @@ void main() {
   });
 
   Future<void> openApp(WidgetTester tester, [List<Task> tasks = const []]) async {
-    tester.view.physicalSize = const Size(390, 844); // a typical phone
+    tester.view.physicalSize = const Size(390, 2400); // tall, so that everything is built
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     if (tasks.isNotEmpty) await TaskRepository(store).save(tasks);
@@ -55,7 +55,7 @@ void main() {
       (tester) async {
     await openApp(tester);
     await tester.enterText(find.byType(TextField), 'Dentist');
-    await tester.tap(find.byTooltip('Choose a date'));
+    await tester.tap(find.byTooltip('Choose a date or repeat'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('28'));
     await tester.tap(find.text('OK'));

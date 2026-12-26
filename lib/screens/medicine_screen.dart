@@ -7,14 +7,39 @@ import '../core/zone.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
 import '../reminders/reminder_platform.dart';
+import '../theme/app_theme.dart';
 import 'dose_history_screen.dart';
 import 'dose_widgets.dart';
 import 'home_shell.dart';
 import 'medicine_editor.dart';
 import 'task_actions.dart';
 
-class MedicineScreen extends ConsumerWidget {
+Future<void> openMedicinePage(BuildContext context) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const MedicineScreen()),
+    );
+
+/// Everything about medicines and their reminders. The doses themselves are
+/// answered in today's missions.
+class MedicineScreen extends StatelessWidget {
   const MedicineScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Medicine and reminders')),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: const _MedicineList(),
+            ),
+          ),
+        ),
+      );
+}
+
+class _MedicineList extends ConsumerWidget {
+  const _MedicineList();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,11 +59,20 @@ class MedicineScreen extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         const ReminderWarning(),
+        if (health == ReminderHealth.ok)
+          const ListTile(
+            leading: Icon(
+              Icons.notifications_active_outlined,
+              color: AppColors.green,
+            ),
+            title: Text('Reminders are allowed'),
+            subtitle: Text('They ring at the times you set.'),
+          ),
         if (data.current.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
             child: Text(
-              'Add a medicine to see its doses on Today.',
+              "Add a medicine to see its doses in today's missions.",
               textAlign: TextAlign.center,
             ),
           ),
@@ -73,11 +107,16 @@ class MedicineScreen extends ConsumerWidget {
               ref.read(medicineProvider.notifier).setShowNames(value),
             ),
           ),
-        if (health == ReminderHealth.ok)
+        if (phone)
           ListTile(
+            enabled: health == ReminderHealth.ok,
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Send a test reminder'),
-            subtitle: const Text('Comes in one minute. Close the app and wait.'),
+            subtitle: Text(
+              health == ReminderHealth.ok
+                  ? 'Comes in one minute. Close the app and wait.'
+                  : 'Fix the problem at the top of this page first.',
+            ),
             onTap: () async {
               final messenger = ScaffoldMessenger.of(context);
               final set = await saveChange(

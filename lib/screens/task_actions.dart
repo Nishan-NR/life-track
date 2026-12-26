@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/day.dart';
 import '../core/today.dart';
+import '../levels/levels_controller.dart';
 import '../levels/xp.dart';
 import '../levels/xp_config.dart';
 import '../levels/xp_repository.dart';
 import '../tasks/task.dart';
 import '../tasks/tasks_controller.dart';
+import 'neon.dart';
 
 /// The last date that can be picked.
 Day lastPickableDay(Day today) => Day(today.year + 50, 12, 31);
@@ -22,15 +24,22 @@ String dayLabel(BuildContext context, Day day, Day today) {
       : '${format.formatMediumDate(date)}, ${day.year}';
 }
 
-/// Asks for a date from today onwards.
-Future<Day?> pickDay(BuildContext context, WidgetRef ref, {Day? initial}) async {
+/// Asks for a date from [first] onwards, which is today unless it is later.
+Future<Day?> pickDay(
+  BuildContext context,
+  WidgetRef ref, {
+  Day? initial,
+  Day? first,
+}) async {
   final today = ref.read(todayProvider);
-  final start = initial == null || initial.isBefore(today) ? today : initial;
+  final earliest = first == null || first.isBefore(today) ? today : first;
+  final start =
+      initial == null || initial.isBefore(earliest) ? earliest : initial;
   final picked = await showDatePicker(
     context: context,
     initialDate: start.toDateTime(),
     currentDate: today.toDateTime(),
-    firstDate: today.toDateTime(),
+    firstDate: earliest.toDateTime(),
     lastDate: lastPickableDay(today).toDateTime(),
   );
   return picked == null ? null : Day.of(picked);
@@ -49,40 +58,83 @@ Future<bool> saveChange(BuildContext context, Future<void> change) async {
   }
 }
 
-/// Like [saveChange], for finishing something that may give XP. Says how much
-/// it gave.
+/// Like [saveChange], for something that may give XP. Says how much it gave,
+/// with a short burst of light, and offers to [undo] it.
+///
+/// If it gave none, the message is [done]. Without that, any earlier message
+/// goes away, such as "+10 XP" when a task is unticked.
 Future<void> saveForXp(
   BuildContext context,
   Future<XpAward?> change, {
   Future<String> Function(XpAward award)? note,
+  String? done,
+  Future<void> Function()? undo,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  final burst = Burst.over(context);
   if (!await saveChange(context, change)) return;
   final award = await change;
-  // Also takes away an old "+10 XP" when something is unticked.
-  if (award == null) return messenger.hideCurrentSnackBar();
+  final action = undo == null ? null : undoAction(messenger, undo);
+  if (award == null) {
+    if (done == null) return messenger.hideCurrentSnackBar();
+    burst.play(done);
+    return showNote(messenger, done, action: action);
+  }
   final short = '+${award.xp} XP';
-  final text = note == null ? short : await note(award);
+  burst.play(award.xp == 0 ? 'Done!' : short);
   showNote(
     messenger,
-    text,
-    duration: Duration(seconds: text == short ? 2 : 5),
+    note == null ? short : await note(award),
+    action: action,
+    duration: const Duration(seconds: 5),
   );
 }
 
-/// Ticks or unticks a task.
-Future<void> toggleTask(BuildContext context, WidgetRef ref, Task task) {
+SnackBarAction undoAction(
+  ScaffoldMessengerState messenger,
+  Future<void> Function() undo,
+) =>
+    SnackBarAction(
+      label: 'Undo',
+      onPressed: () async {
+        try {
+          await undo();
+        } catch (e) {
+          debugPrint('Undo failed: $e');
+          showNote(messenger, "That couldn't be undone.");
+        }
+      },
+    );
+
+/// Ticks a task, or unticks it.
+Future<void> toggleTask(
+  BuildContext context,
+  WidgetRef ref,
+  Task task, {
+  required bool done,
+}) {
   final xp = ref.read(xpRepositoryProvider);
+  final controller = ref.read(tasksProvider.notifier);
+  final today = ref.read(todayProvider);
+  bool hasRun(XpLedger? ledger) =>
+      ledger?.runs.any((a) => a.day == today) ?? false;
+  final hadRun = hasRun(ref.read(xpLedgerProvider).value);
   return saveForXp(
     context,
-    ref.read(tasksProvider.notifier).toggleDone(task.id),
+    controller.setDone(task.id, done: done),
+    done: done ? 'Done!' : null,
+    undo: done ? () => controller.setDone(task.id, done: false) : null,
     note: (award) async {
+      final ledger = await xp.loadReadable();
+      if (!hadRun && hasRun(ledger)) {
+        return '+${award.xp} XP, and +$missionRunXp XP for '
+            '${ledger.days!.runOn(today)} mission days in a row!';
+      }
       if (award.xp == 0) {
         return "Done! You already have today's $dailyTaskXpLimit task XP. "
             'This still counts for your streak.';
       }
-      final ledger = await xp.loadReadable();
-      return ledger.taskXpOn(award.day) < dailyTaskXpLimit
+      return ledger.limitedXpOn(award.day) < dailyTaskXpLimit
           ? '+${award.xp} XP'
           : "+${award.xp} XP. That's all $dailyTaskXpLimit task XP for today. "
               'Great work!';
@@ -108,6 +160,7 @@ void showNote(
     );
 }
 
+/// Drops a task, or one day of a repeating to-do.
 Future<void> dropTask(BuildContext context, WidgetRef ref, Task task) async {
   final messenger = ScaffoldMessenger.of(context);
   final controller = ref.read(tasksProvider.notifier);
@@ -115,57 +168,25 @@ Future<void> dropTask(BuildContext context, WidgetRef ref, Task task) async {
   showNote(
     messenger,
     'Dropped "${task.title}"',
-    action: SnackBarAction(
-      label: 'Undo',
-      onPressed: () async {
-        try {
-          await controller.restore(task);
-        } catch (e) {
-          debugPrint('Undo failed: $e');
-          showNote(messenger, "That couldn't be undone.");
-        }
-      },
-    ),
+    action: undoAction(messenger, () => controller.restore(task)),
   );
 }
-
-Future<void> editTask(BuildContext context, WidgetRef ref, Task task) async {
-  final result = await showDialog<_EditResult>(
-    context: context,
-    builder: (_) => _EditDialog(task),
-  );
-  if (result == null || !context.mounted) return;
-  if (result.drop) return dropTask(context, ref, task);
-  await saveChange(
-    context,
-    ref
-        .read(tasksProvider.notifier)
-        .edit(
-          task.id,
-          title: result.title,
-          day: result.day,
-          difficulty: result.difficulty,
-        ),
-  );
-}
-
-typedef _EditResult = ({
-  bool drop,
-  String title,
-  Day day,
-  Difficulty difficulty,
-});
 
 /// Shows the difficulty, and opens a short list to change it.
-class DifficultyChip extends StatelessWidget {
-  const DifficultyChip({
+class DifficultyPicker extends StatelessWidget {
+  const DifficultyPicker({
     super.key,
     required this.value,
     required this.onChanged,
+    this.iconOnly = false,
   });
 
   final Difficulty value;
   final ValueChanged<Difficulty> onChanged;
+  final bool iconOnly;
+
+  static const _tooltip = 'Choose how hard it is';
+  static const _icon = Icon(Icons.bar_chart);
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
@@ -181,84 +202,16 @@ class DifficultyChip extends StatelessWidget {
               child: Text('${d.label}, ${taskXp[d]} XP'),
             ),
         ],
-        builder: (context, menu, _) => ActionChip(
-          avatar: const Icon(Icons.bar_chart),
-          label: Text(value.label),
-          tooltip: 'Choose how hard it is',
-          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        ),
-      );
-}
-
-class _EditDialog extends ConsumerStatefulWidget {
-  const _EditDialog(this.task);
-
-  final Task task;
-
-  @override
-  ConsumerState<_EditDialog> createState() => _EditDialogState();
-}
-
-class _EditDialogState extends ConsumerState<_EditDialog> {
-  late final _title = TextEditingController(text: widget.task.title);
-  late Day _day = widget.task.day;
-  late Difficulty _difficulty = widget.task.difficulty;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
-
-  void _close({bool drop = false}) {
-    if (!drop && _title.text.trim().isEmpty) return;
-    Navigator.pop(context, (
-      drop: drop,
-      title: _title.text,
-      day: _day,
-      difficulty: _difficulty,
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Edit task'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _title,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Task'),
-              onSubmitted: (_) => _close(),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.event_outlined),
-              label: Text(dayLabel(context, _day, ref.watch(todayProvider))),
-              onPressed: () async {
-                final day = await pickDay(context, ref, initial: _day);
-                if (day != null && mounted) setState(() => _day = day);
-              },
-            ),
-            const SizedBox(height: 8),
-            DifficultyChip(
-              value: _difficulty,
-              onChanged: (d) => setState(() => _difficulty = d),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => _close(drop: true),
-            child: const Text('Drop'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(onPressed: _close, child: const Text('Save')),
-        ],
+        builder: (context, menu, _) {
+          void toggle() => menu.isOpen ? menu.close() : menu.open();
+          return iconOnly
+              ? IconButton(tooltip: _tooltip, icon: _icon, onPressed: toggle)
+              : ActionChip(
+                  avatar: _icon,
+                  label: Text(value.label),
+                  tooltip: _tooltip,
+                  onPressed: toggle,
+                );
+        },
       );
 }

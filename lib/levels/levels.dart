@@ -5,9 +5,13 @@ import 'level_progress.dart';
 ///
 /// - `id` is how the app remembers a finished level. Never change it or use it
 ///   twice. Everything else can be changed at any time.
+/// - `title` is what you are called in this level, on the player card and the
+///   profile. The titles were picked by Claude.
 /// - `xp` is how much to collect in this level. XP you have left over counts
-///   towards the next level, and so does the XP from the challenge.
-/// - `steps` is an optional checklist of any length. The first part of a step is
+///   towards the next level, and so does the XP from the boss.
+/// - `challenge` is what to build to beat the level's boss.
+/// - `steps` is an optional checklist of any length. The boss opens only once
+///   every step is ticked. The first part of a step is
 ///   its id, which is how the app remembers its tick. Keep it the same when you
 ///   change the text or the order, and don't use it twice in one level. Steps
 ///   marked "Added by Claude" are suggestions, and any step can be deleted.
@@ -16,6 +20,7 @@ const levels = [
   Level(
     id: 'level-1',
     name: 'Script Starter',
+    title: 'Fresh Spark',
     xp: 150,
     challenge: 'Build a menu page that filters dishes, in plain JavaScript.',
     steps: [
@@ -38,6 +43,7 @@ const levels = [
   Level(
     id: 'level-2',
     name: 'Component Crafter',
+    title: 'Iron Rookie',
     xp: 350,
     challenge: 'Rebuild the menu page in React.',
     steps: [
@@ -56,6 +62,7 @@ const levels = [
   Level(
     id: 'level-3',
     name: 'Site Builder',
+    title: 'Bronze Builder',
     xp: 400,
     challenge: 'Build the full restaurant website.',
     steps: [
@@ -75,6 +82,7 @@ const levels = [
   Level(
     id: 'level-4',
     name: 'API Maker',
+    title: 'Silver Smith',
     xp: 450,
     challenge: 'Build an API that saves bookings to PostgreSQL.',
     steps: [
@@ -99,6 +107,7 @@ const levels = [
   Level(
     id: 'level-5',
     name: 'Full-Stack Builder',
+    title: 'Golden Coder',
     xp: 500,
     challenge: 'Build the table booking app, live on GitHub.',
     steps: [
@@ -126,6 +135,7 @@ const levels = [
   Level(
     id: 'level-6',
     name: 'Finisher',
+    title: 'Cobalt Closer',
     xp: 550,
     challenge: 'Finish one thing you started and left.',
     steps: [
@@ -137,6 +147,7 @@ const levels = [
   Level(
     id: 'level-7',
     name: 'Sharer',
+    title: 'Platinum Ally',
     xp: 600,
     challenge: 'Make something for someone else and give it to them.',
     steps: [
@@ -147,6 +158,7 @@ const levels = [
   Level(
     id: 'level-8',
     name: 'Improver',
+    title: 'Titan Tuner',
     xp: 700,
     challenge: 'Make a better second version of something you built.',
     steps: [
@@ -158,6 +170,7 @@ const levels = [
   Level(
     id: 'level-9',
     name: 'Inventor',
+    title: 'Nova Inventor',
     xp: 800,
     challenge: 'Build an idea that is fully your own.',
     steps: [
@@ -170,6 +183,7 @@ const levels = [
   Level(
     id: 'level-10',
     name: 'Maker',
+    title: 'Neon Legend',
     xp: 900,
     challenge: 'Do one bigger project over a few days and show it to someone.',
     steps: [

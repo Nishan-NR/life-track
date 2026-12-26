@@ -3,89 +3,51 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/day.dart';
 import '../core/today.dart';
+import '../medicine/medicine_controller.dart';
 import '../tasks/task.dart';
-import '../tasks/task_rules.dart';
 import '../tasks/tasks_controller.dart';
+import '../today/today_plan.dart';
+import 'dashboard_cards.dart';
 import 'dose_widgets.dart';
-import 'home_shell.dart';
+import 'forge_widgets.dart';
+import 'missions.dart';
+import 'neon.dart';
+import 'quests.dart';
 import 'task_actions.dart';
 import 'task_widgets.dart';
 
+/// The dashboard.
 class TodayScreen extends ConsumerWidget {
-  const TodayScreen(this.tasks, {super.key});
-
-  final AsyncValue<List<Task>> tasks;
+  const TodayScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tasks = this.tasks.value;
-    if (tasks == null) {
-      return ListView(
-        children: [const TodayDoses(), TasksUnavailable(this.tasks)],
-      );
-    }
-    final today = ref.watch(todayProvider);
-    final focus = tasks.focusOn(today);
-    final open = tasks.openOn(today);
-    final finished = tasks.finishedOn(today);
-    final earlier = tasks.toMoveOrDrop(today);
-    final colors = Theme.of(context).colorScheme;
-
+    final earlier = ref.watch(todayPlanProvider).earlier;
+    final hasMedicine =
+        ref.watch(medicineProvider).value?.current.isNotEmpty ?? false;
     return Column(
       children: [
-        const QuickAdd(),
+        // Always in reach, wherever the page is scrolled to.
+        if (ref.watch(tasksProvider).hasValue) const QuickAdd(forToday: true),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
-              const TodayDoses(),
-              if (focus.isNotEmpty)
-                Card.filled(
-                  color: colors.primaryContainer,
-                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _Heading('Focus'),
-                      for (final t in focus) TaskTile(t, key: ValueKey(t.id)),
-                    ],
-                  ),
-                ),
-              for (final t in open) TaskTile(t, key: ValueKey(t.id)),
-              if (focus.isEmpty && open.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    finished.isEmpty
-                        ? 'Nothing planned for today.'
-                        : "That's everything for today.",
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              if (finished.isNotEmpty) ...[
-                const _Heading('Done'),
-                for (final t in finished) TaskTile(t, key: ValueKey(t.id)),
-              ],
-              if (earlier.isNotEmpty) _MoveOrDrop(earlier, today),
+              if (hasMedicine) const ReminderAlert(),
+              const PlayerCard(),
+              const TodayWorkouts(),
+              const Missions(),
+              const DailyQuests(),
+              if (earlier.isNotEmpty)
+                _MoveOrDrop(earlier, ref.watch(todayProvider)),
+              const SectionTitle('Last 7 days'),
+              const WeekStrip(),
             ],
           ),
         ),
       ],
     );
   }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-      );
 }
 
 class _MoveOrDrop extends ConsumerWidget {

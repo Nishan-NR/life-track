@@ -21,6 +21,7 @@ class Level {
   const Level({
     required this.id,
     required this.name,
+    this.title = '',
     required this.xp,
     required this.challenge,
     this.steps = const [],
@@ -30,9 +31,13 @@ class Level {
   final String id;
   final String name;
 
+  /// What the user is called in this level.
+  final String title;
+
   /// XP to collect in this level.
   final int xp;
 
+  /// What to build to beat the boss.
   final String challenge;
   final List<LevelStep> steps;
   final List<Resource> resources;
@@ -40,8 +45,8 @@ class Level {
 
 /// Where the user is in [levels].
 ///
-/// A level is finished by its challenge, which only opens once its XP is
-/// reached. So unticking a task later lowers the XP but never takes a level
+/// A level is finished by beating its boss, which only opens once the XP is
+/// reached and the checklist is done. Undoing work later never takes a level
 /// away.
 class LevelProgress {
   LevelProgress({
@@ -68,7 +73,7 @@ class LevelProgress {
 
   Level? get current => index < levels.length ? levels[index] : null;
 
-  /// The level finished last. Only its challenge can be undone.
+  /// The level finished last. Only its boss can be undone.
   Level? get previous => index > 0 ? levels[index - 1] : null;
 
   List<Level> get upcoming => levels.skip(index + 1).toList();
@@ -88,10 +93,12 @@ class LevelProgress {
   bool isTicked(Level level, LevelStep step) =>
       tickedSteps[level.id]?.contains(step.id) ?? false;
 
-  bool get checklistMissing =>
-      checklistRequired &&
-      (current?.steps.any((s) => !isTicked(current!, s)) ?? false);
+  int get stepsDone =>
+      current?.steps.where((s) => isTicked(current!, s)).length ?? 0;
 
-  bool get challengeOpen =>
-      current != null && xpToGo == 0 && !checklistMissing;
+  /// Steps still needed before the boss opens.
+  int get stepsToGo =>
+      checklistRequired ? (current?.steps.length ?? 0) - stepsDone : 0;
+
+  bool get bossOpen => current != null && xpToGo == 0 && stepsToGo == 0;
 }

@@ -6,13 +6,17 @@ import '../core/today.dart';
 import '../core/zone.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
+import 'home_shell.dart';
 import 'medicine_screen.dart';
 import 'task_actions.dart';
 
 Future<void> openMedicineEditor(BuildContext context, [Medicine? medicine]) =>
     Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => MedicineEditor(medicine)),
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: formRoute),
+        builder: (_) => MedicineEditor(medicine),
+      ),
     );
 
 class MedicineEditor extends ConsumerStatefulWidget {

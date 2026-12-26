@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_application_1/core/clock_time.dart';
 import 'package:flutter_application_1/core/day.dart';
 import 'package:flutter_application_1/core/zone.dart';
@@ -115,4 +117,17 @@ class FakePhone implements ReminderPlatform {
 
   @override
   Future<void> scheduleTest(DateTime at) async {}
+}
+
+/// Uses the phone's own font, for checks of what fits on a screen. The normal
+/// test font is much wider.
+Future<void> loadPhoneFont() async {
+  final folder = '${Platform.environment['FLUTTER_ROOT']}'
+      '/bin/cache/artifacts/material_fonts';
+  final loader = FontLoader('Roboto');
+  for (final name in ['Regular', 'Medium', 'Bold', 'Black']) {
+    final bytes = File('$folder/Roboto-$name.ttf').readAsBytesSync();
+    loader.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await loader.load();
 }
