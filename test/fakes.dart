@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_application_1/core/clock_time.dart';
 import 'package:flutter_application_1/core/day.dart';
 import 'package:flutter_application_1/core/zone.dart';
 import 'package:flutter_application_1/data/json_store.dart';
+import 'package:flutter_application_1/forge/health.dart';
 import 'package:flutter_application_1/reminders/reminder_planner.dart';
 import 'package:flutter_application_1/reminders/reminder_platform.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -115,4 +118,60 @@ class FakePhone implements ReminderPlatform {
 
   @override
   Future<void> scheduleTest(DateTime at) async {}
+}
+
+/// Uses the phone's own font, for checks of what fits on a screen. The normal
+/// test font is much wider.
+Future<void> loadPhoneFont() async {
+  final folder = '${Platform.environment['FLUTTER_ROOT']}'
+      '/bin/cache/artifacts/material_fonts';
+  final loader = FontLoader('Roboto');
+  for (final name in ['Regular', 'Medium', 'Bold', 'Black']) {
+    final bytes = File('$folder/Roboto-$name.ttf').readAsBytesSync();
+    loader.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await loader.load();
+}
+
+/// Health Connect with whatever a test puts in it.
+class FakeHealth implements HealthPlatform {
+  HealthStatus now = HealthStatus.off;
+  HealthAccess allowed = (steps: true, distance: true, runs: true);
+  int Function(DateTime from, DateTime to) onSteps = (_, _) => 0;
+  int Function(DateTime from, DateTime to) onMeters = (_, _) => 0;
+  List<HealthRun> found = [];
+  final reads = <({DateTime from, DateTime to})>[];
+  int asked = 0;
+  int runReads = 0;
+
+  @override
+  Future<HealthStatus> availability() async => now;
+
+  @override
+  Future<HealthAccess> access() async => allowed;
+
+  @override
+  Future<void> askPermission() async => asked++;
+
+  @override
+  Future<void> install() async {}
+
+  @override
+  Future<int> steps(DateTime from, DateTime to) async {
+    reads.add((from: from, to: to));
+    return onSteps(from, to);
+  }
+
+  @override
+  Future<int> meters(DateTime from, DateTime to) async => onMeters(from, to);
+
+  @override
+  Future<List<HealthRun>> runs(
+    DateTime from,
+    DateTime to, {
+    required bool distance,
+  }) async {
+    runReads++;
+    return found;
+  }
 }

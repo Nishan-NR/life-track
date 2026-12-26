@@ -14,7 +14,7 @@ import 'package:flutter_application_1/medicine/medicine.dart';
 import 'package:flutter_application_1/medicine/medicine_controller.dart';
 import 'package:flutter_application_1/medicine/medicine_repository.dart';
 import 'package:flutter_application_1/reminders/dose_service.dart';
-import 'package:flutter_application_1/screens/level_screen.dart';
+import 'package:flutter_application_1/screens/skill_tree_screen.dart';
 import 'package:flutter_application_1/tasks/task.dart';
 import 'package:flutter_application_1/tasks/tasks_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,7 +85,12 @@ void main() {
   }
 
   Future<XpAward?> tick(ProviderContainer c, Task t) =>
-      c.read(tasksProvider.notifier).toggleDone(t.id);
+      c.read(tasksProvider.notifier).setDone(t.id,
+          done: !c
+              .read(tasksProvider)
+              .requireValue
+              .firstWhere((x) => x.id == t.id)
+              .isDone);
 
   Future<void> saveMedicine([String id = 'm']) async {
     final old = (await MedicineRepository(store).load()).medicines;
@@ -200,7 +205,7 @@ void main() {
         await c.read(tasksProvider.notifier).drop(t.id);
       }
       expect(given, [21, 21, 21, 21, 16, 0]);
-      expect((await ledger()).taskXpOn(day.addDays(1)), 100);
+      expect((await ledger()).limitedXpOn(day.addDays(1)), 100);
 
       clockTo(day.addDays(2), 0, 1);
       c.invalidate(todayProvider);
@@ -387,7 +392,7 @@ void main() {
       final tasks = await c.read(tasksProvider.future);
       final medicine = await c.read(medicineProvider.future);
       expect((await c.read(levelProgressProvider.future)).totalXp, 0);
-      expect({...saved}..remove('xp_start'), before);
+      expect({...saved}..remove('xp_start')..remove('streak_log'), before);
       expect([for (final t in tasks) t.difficulty],
           [Difficulty.medium, Difficulty.medium]);
       expect(medicine.records[dose(day)]!.wall, day.at(const ClockTime(8, 5)));
@@ -424,19 +429,25 @@ void main() {
             totalXp: xp,
             checklistRequired: checklistRequired);
 
+    /// The same levels without the checklist.
+    final noSteps = [
+      Level(id: 'a', name: 'Aaa', xp: 30, challenge: 'Do A'),
+      ...testLevels.skip(1),
+    ];
+
     test('needs both the XP and the challenge, and keeps extra XP', () {
-      expect(at(29, {}).challengeOpen, isFalse);
+      expect(at(29, {}).bossOpen, isFalse);
       expect(at(29, {}).xpToGo, 1);
-      expect(at(30, {}).challengeOpen, isTrue);
+      expect(at(30, {}).bossOpen, isTrue);
       final waiting = at(300, {});
       expect(waiting.current!.id, 'a', reason: 'XP alone is not enough');
       expect(waiting.xpInLevel, 300);
       final second = at(500, {'a'});
       expect(second.current!.id, 'b');
       expect(second.xpInLevel, 470);
-      expect(second.challengeOpen, isTrue);
+      expect(second.bossOpen, isTrue);
       expect(at(5000, {'a', 'b', 'c'}).current, isNull);
-      expect(at(5000, {'a', 'b', 'c'}).challengeOpen, isFalse);
+      expect(at(5000, {'a', 'b', 'c'}).bossOpen, isFalse);
     });
 
     test('unticking work later never takes a level away', () {
@@ -448,10 +459,10 @@ void main() {
 
     test('one setting makes the checklist required', () {
       bool open(Set<String> ticked) => at(30, {},
-          checklistRequired: true, steps: {'a': ticked}).challengeOpen;
+          checklistRequired: true, steps: {'a': ticked}).bossOpen;
       expect(open({'s1'}), isFalse);
       expect(open({'s1', 's2'}), isTrue);
-      expect(at(270, {'a'}, checklistRequired: true).challengeOpen, isTrue,
+      expect(at(270, {'a'}, checklistRequired: true).bossOpen, isTrue,
           reason: 'a level without steps');
     });
 
@@ -504,11 +515,11 @@ void main() {
           if (next.isTicked(levels[1], s)) s.text,
       ], ['Props']);
       expect(next.current!.id, 'level-2');
-      expect(next.totalXp, 200);
+      expect(next.totalXp, 240);
     });
 
     Future<ProviderContainer> withXp30() async {
-      final c = openApp();
+      final c = openApp(noSteps);
       for (var i = 0; i < 3; i++) {
         await tick(c, await addTask(c));
       }
@@ -519,14 +530,11 @@ void main() {
         () async {
       final c = await withXp30();
       final controller = c.read(savedLevelsProvider.notifier);
-      expect(await controller.finishChallenge('b'), isFalse);
-      expect(
-          await Future.wait([
-            controller.finishChallenge('a'),
-            controller.finishChallenge('a'),
-          ]),
-          [true, false]);
-      final p = await progress(openApp());
+      expect(await controller.beatBoss('b'), isNull);
+      final given = await Future.wait(
+          [controller.beatBoss('a'), controller.beatBoss('a')]);
+      expect([for (final a in given) a?.xp], [200, null]);
+      final p = await progress(openApp(noSteps));
       expect(p.current!.id, 'b');
       expect(p.totalXp, 230);
       expect(p.xpInLevel, 200);
@@ -536,30 +544,121 @@ void main() {
         () async {
       final c = await withXp30();
       final controller = c.read(savedLevelsProvider.notifier);
-      await controller.finishChallenge('a');
+      await controller.beatBoss('a');
       await tick(c, await addTask(c));
-      await controller.finishChallenge('b');
+      await controller.beatBoss('b');
       expect((await progress(c)).current!.id, 'c');
-      expect(await controller.undoChallenge('a'), isFalse,
+      expect(await controller.undoBoss('a'), isFalse,
           reason: 'a later level is finished');
-      expect(await controller.undoChallenge('b'), isTrue);
-      expect(await controller.undoChallenge('a'), isTrue);
+      expect(await controller.undoBoss('b'), isTrue);
+      expect(await controller.undoBoss('a'), isTrue);
       final p = await progress(c);
       expect(p.current!.id, 'a');
       expect(p.totalXp, 40);
-      expect(p.challengeOpen, isTrue);
+      expect(p.bossOpen, isTrue);
     });
 
-    test('steps are saved, can be undone, and give no XP', () async {
+    test('a step gives 40 XP once, and undo takes back exactly that', () async {
       final c = openApp();
       final controller = c.read(savedLevelsProvider.notifier);
-      await controller.setStep('a', 's1', ticked: true);
+      final given = await Future.wait([
+        controller.setStep('a', 's1', ticked: true),
+        controller.setStep('a', 's1', ticked: true),
+      ]);
+      expect([for (final a in given) a?.xp], [40, null]);
       await controller.setStep('a', 's2', ticked: true);
       await controller.setStep('a', 's1', ticked: false);
       final p = await progress(openApp());
       expect(p.isTicked(testLevels[0], testLevels[0].steps[0]), isFalse);
       expect(p.isTicked(testLevels[0], testLevels[0].steps[1]), isTrue);
+      expect(p.totalXp, 40);
+      await controller.setStep('a', 's1', ticked: true);
+      expect((await progress(c)).totalXp, 80);
+      expect((await ledger()).xpOn(day), 80);
+    });
+
+    test('step XP has no bonus or limit, and counts for the streak', () async {
+      final c = openApp();
+      await tick(c, await addTask(c));
+      clockTo(day.addDays(1), 9);
+      c.invalidate(todayProvider);
+      final step = await c
+          .read(savedLevelsProvider.notifier)
+          .setStep('a', 's1', ticked: true);
+      expect(step!.xp, 40, reason: 'no 5% bonus');
+      final l = await ledger();
+      expect(l.streakOn(day.addDays(1)), 2);
+      expect(l.isActiveOn(day.addDays(1)), isTrue);
+      expect(l.limitedXpOn(day.addDays(1)), 0);
+    });
+
+    test('steps ticked before this update stay ticked and never give XP',
+        () async {
+      const old = '{"version":1,"challenges":{},"steps":{"a":["s1"]}}';
+      (store as FakeStore).saved['levels'] = old;
+      final c = openApp();
+      final p = await progress(c);
+      expect(p.stepsDone, 1);
       expect(p.totalXp, 0);
+      expect((await ledger()).streakOn(day), 0);
+      expect((store as FakeStore).saved['levels'], old);
+
+      final controller = c.read(savedLevelsProvider.notifier);
+      for (var i = 0; i < 2; i++) {
+        await controller.setStep('a', 's1', ticked: false);
+        expect(await controller.setStep('a', 's1', ticked: true), isNull);
+      }
+      expect((await controller.setStep('a', 's2', ticked: true))!.xp, 40);
+      expect((await progress(openApp())).totalXp, 40);
+    });
+
+    test('the boss needs every step, and unticking one locks it again',
+        () async {
+      final c = openApp();
+      final controller = c.read(savedLevelsProvider.notifier);
+      await controller.setStep('a', 's1', ticked: true);
+      var p = await progress(c);
+      expect((p.xpToGo, p.stepsToGo, p.bossOpen), (0, 1, false));
+      expect(await controller.beatBoss('a'), isNull);
+
+      await controller.setStep('a', 's2', ticked: true);
+      expect((await progress(c)).bossOpen, isTrue);
+      await controller.setStep('a', 's1', ticked: false);
+      expect((await progress(c)).bossOpen, isFalse);
+      expect(await controller.beatBoss('a'), isNull);
+
+      await controller.setStep('a', 's1', ticked: true);
+      expect((await controller.beatBoss('a'))!.xp, 200);
+      p = await progress(openApp());
+      expect(p.current!.id, 'b');
+      expect(p.totalXp, 280);
+      await controller.setStep('a', 's1', ticked: false);
+      p = await progress(c);
+      expect(p.current!.id, 'b', reason: 'a beaten boss stays beaten');
+      expect(p.totalXp, 280);
+    });
+
+    test('a boss beaten before this update stays beaten without its steps',
+        () async {
+      (store as FakeStore).saved['levels'] = '{"version":1,"challenges":'
+          '{"a":{"day":"2026-12-22","xp":200}},"steps":{"a":["s1"]}}';
+      final p = await progress(openApp());
+      expect(p.current!.id, 'b');
+      expect(p.totalXp, 200);
+    });
+
+    test('damaged level data does not stop a task or dose', () async {
+      await saveMedicine();
+      (store as FakeStore).saved['levels'] = 'broken';
+      final c = openApp();
+      expect((await tick(c, await addTask(c)))!.xp, 10);
+      expect(
+          (await c
+                  .read(medicineProvider.notifier)
+                  .answer(dose(day), DoseAnswer.taken))!
+              .xp,
+          10);
+      expect((store as FakeStore).saved['levels'], 'broken');
     });
 
     test('a tick stays with its step when steps are moved, reworded or removed',
@@ -593,8 +692,9 @@ void main() {
       WidgetTester tester, {
       List<Level> list = testLevels,
       double width = 360, // a small phone
+      double height = 2400, // tall, so that everything is built
     }) async {
-      tester.view.physicalSize = Size(width, 740);
+      tester.view.physicalSize = Size(width, height);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(UncontrolledProviderScope(
@@ -609,12 +709,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    /// The Level screen only builds what is near the visible part.
+    /// The Skill Tree only builds what is near the visible part.
     Future<void> scrollTo(WidgetTester tester, Finder finder) async {
       await tester.scrollUntilVisible(finder, 120,
           scrollable: find
               .descendant(
-                  of: find.byType(LevelScreen), matching: find.byType(Scrollable))
+                  of: find.byType(SkillTreeScreen), matching: find.byType(Scrollable))
               .first);
       await tester.pumpAndSettle();
     }
@@ -633,10 +733,10 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Big');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(find.text('Medium'), findsOneWidget, reason: 'back to the default');
+      expect(find.text('Hard'), findsNothing, reason: 'back to the default');
       await tap(tester, find.text('Big'));
       expect(find.text('+20 XP'), findsOneWidget);
-      await tap(tester, find.text('Big'));
+      await tap(tester, find.widgetWithText(SnackBarAction, 'Undo'));
       expect(find.text('+20 XP'), findsNothing);
       expect(await total(), 10);
     });
@@ -682,25 +782,34 @@ void main() {
         await tester.pumpAndSettle();
         await tap(tester, find.text(name));
       }
-      await tap(tester, find.text('Level'));
+      await tap(tester, find.text('Skill Tree').last);
       expect(find.text('30 of 30 XP'), findsOneWidget);
       expect(find.text('10 extra XP saved for the next level'), findsOneWidget);
       expect(find.text('1 day streak'), findsOneWidget);
-      await tap(tester, find.text('Step one'));
-      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile).first)
-          .value, isTrue);
+      final beat = find.widgetWithText(FilledButton, 'Mark as beaten');
+      expect(find.text('Locked: 2 steps to go'), findsOneWidget);
+      expect(beat, findsNothing);
 
-      await tap(tester, find.text('Mark as done'));
+      await tap(tester, find.text('Step one'));
+      expect(find.text('+40 XP'), findsOneWidget);
+      await tap(tester, find.widgetWithText(SnackBarAction, 'Undo'));
+      expect(find.text('Locked: 2 steps to go'), findsOneWidget);
+      await tap(tester, find.text('Step one'));
+      expect(find.text('Locked: 1 step to go'), findsOneWidget);
+      await tap(tester, find.text('Step two'));
+      await tap(tester, beat);
+      expect(find.text('Level up!'), findsOneWidget);
+      await tester.tap(find.text("Let's go"));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Level 2 unlocked: Bbb'), findsOneWidget);
       expect(find.text('Bbb'), findsOneWidget);
-      expect(find.textContaining('Steps to get there'), findsNothing);
-      expect(tester.takeException(), isNull);
+      expect(find.text('Steps to the boss'), findsNothing);
 
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Undo'));
+      await tap(tester, find.widgetWithText(TextButton, 'Undo'));
       expect(find.text('Aaa'), findsOneWidget);
-      expect(find.text('40 XP in total'), findsOneWidget);
+      expect(find.text('120 XP in total'), findsOneWidget);
     });
 
     testWidgets('learning links open, and a failure shows the address',
@@ -712,13 +821,15 @@ void main() {
         if (opened.length == 3) throw Exception('no browser');
         return true;
       };
-      await show(tester, list: levels, width: 320);
-      await tap(tester, find.text('Level'));
+      await show(tester, list: levels, width: 320, height: 740);
+      await tap(tester, find.text('Skill Tree').last);
       for (final step in levels.first.steps) {
         await scrollTo(tester, find.text(step.text));
         await tap(tester, find.text(step.text));
       }
       expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 6)); // the last "+40 XP"
+      await tester.pumpAndSettle();
       final link = find.text('javascript.info');
       await scrollTo(tester, link);
       await tap(tester, link);
@@ -745,8 +856,8 @@ void main() {
           'steps': <String, Object?>{},
         });
         await tester.pumpWidget(const SizedBox());
-        await show(tester, list: levels, width: 320);
-        await tap(tester, find.text('Level'));
+        await show(tester, list: levels, width: 320, height: 740);
+        await tap(tester, find.text('Skill Tree').last);
         expect(find.text(levels[i].name), findsOneWidget);
         for (final s in levels[i].steps) {
           await scrollTo(tester, find.text(s.text));
@@ -760,7 +871,7 @@ void main() {
             tester,
             i == 0
                 ? find.text('Coming up')
-                : find.text('Level $i challenge done'));
+                : find.text('Level $i boss beaten'));
         expect(tester.takeException(), isNull, reason: levels[i].name);
       }
     });
@@ -769,7 +880,7 @@ void main() {
         (tester) async {
       (store as FakeStore).saved['levels'] = 'broken';
       await show(tester);
-      await tap(tester, find.text('Level'));
+      await tap(tester, find.text('Skill Tree').last);
       expect(find.textContaining("saved XP couldn't be opened"), findsOneWidget);
     });
   });

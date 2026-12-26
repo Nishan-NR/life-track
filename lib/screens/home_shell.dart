@@ -2,74 +2,139 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../tasks/tasks_controller.dart';
+import '../theme/app_theme.dart';
+import '../today/today_plan.dart';
+import 'avatar.dart';
 import 'calendar_screen.dart';
-import 'level_screen.dart';
-import 'medicine_screen.dart';
+import 'forge_screen.dart';
+import 'missions.dart';
+import 'profile_screen.dart';
+import 'skill_tree_screen.dart';
 import 'today_screen.dart';
 
-/// The open tab: Today, Calendar, Medicine or Level.
+/// The tabs, in order. To add one, add it here and give it a page in
+/// [HomeShell].
+enum HomeTab {
+  today('Today', Icons.bolt_outlined),
+  calendar('Calendar', Icons.calendar_month_outlined),
+  forge('The Forge', Icons.fitness_center),
+  skillTree('Skill Tree', Icons.account_tree_outlined);
+
+  const HomeTab(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
 final homeTabProvider =
-    NotifierProvider<HomeTabNotifier, int>(HomeTabNotifier.new);
+    NotifierProvider<HomeTabNotifier, HomeTab>(HomeTabNotifier.new);
 
-class HomeTabNotifier extends Notifier<int> {
+class HomeTabNotifier extends Notifier<HomeTab> {
   @override
-  int build() => 0;
+  HomeTab build() => HomeTab.today;
 
-  void show(int tab) => state = tab;
+  void show(HomeTab tab) => state = tab;
+}
+
+/// The route name of a form, which keeps what was typed there.
+const formRoute = 'form';
+
+final appNavigator = GlobalKey<NavigatorState>();
+
+/// Goes to Today from anywhere, for when a reminder is tapped. An open
+/// form stays, so that nothing typed there is lost.
+void openToday(ProviderContainer container) {
+  container.read(homeTabProvider.notifier).show(HomeTab.today);
+  appNavigator.currentState?.popUntil(
+    (route) => route.isFirst || route.settings.name == formRoute,
+  );
 }
 
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
-
-  static const _titles = ['Today', 'Calendar', 'Medicine', 'Level'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(homeTabProvider);
     final tasks = ref.watch(tasksProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(_titles[tab])),
+      appBar: AppBar(
+        leading: tab == HomeTab.today ? const _Avatar() : null,
+        title: Text(tab.label),
+        actions: [
+          if (tab == HomeTab.today) const _Bell(),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: IndexedStack(
-              index: tab,
+              index: tab.index,
               children: [
-                // Problems with tasks must not hide today's medicine.
-                TodayScreen(tasks),
-                switch (tasks) {
-                  AsyncValue(:final value?) => CalendarScreen(value),
-                  _ => TasksUnavailable(tasks),
-                },
-                const MedicineScreen(),
-                const LevelScreen(),
+                for (final t in HomeTab.values)
+                  switch (t) {
+                    HomeTab.today => const TodayScreen(),
+                    HomeTab.calendar => switch (tasks) {
+                        AsyncValue(:final value?) => CalendarScreen(value),
+                        _ => TasksUnavailable(tasks),
+                      },
+                    HomeTab.forge => const ForgeScreen(),
+                    HomeTab.skillTree => const SkillTreeScreen(),
+                  },
               ],
             ),
           ),
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: ref.read(homeTabProvider.notifier).show,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.check_circle_outline),
-            label: 'Today',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            label: 'Calendar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.medication_outlined),
-            label: 'Medicine',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.emoji_events_outlined),
-            label: 'Level',
-          ),
+        selectedIndex: tab.index,
+        onDestinationSelected: (i) =>
+            ref.read(homeTabProvider.notifier).show(HomeTab.values[i]),
+        destinations: [
+          for (final t in HomeTab.values)
+            NavigationDestination(icon: Icon(t.icon), label: t.label),
         ],
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar();
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'Your profile',
+        padding: EdgeInsets.zero,
+        icon: const AvatarFrame(size: 40),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+        ),
+      );
+}
+
+/// Shows how much is left today, and opens the list.
+class _Bell extends ConsumerWidget {
+  const _Bell();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final left = ref.watch(todayPlanProvider.select((p) => p.leftWithWorkouts));
+    return IconButton(
+      tooltip: leftLabel(left),
+      icon: Badge(
+        isLabelVisible: left > 0,
+        label: ExcludeSemantics(child: Text('$left')),
+        backgroundColor: AppColors.cyan,
+        textColor: AppColors.onCyan,
+        child: const Icon(Icons.notifications_outlined),
+      ),
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const TodayListScreen()),
       ),
     );
   }

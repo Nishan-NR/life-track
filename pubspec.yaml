@@ -40,6 +40,8 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
   url_launcher: ^6.3.3
+  nepali_utils: ^4.0.0
+  health: ^14.0.0
 # The real package needs an extra Visual Studio component. See its README.md.
 dependency_overrides:
   flutter_local_notifications_windows:

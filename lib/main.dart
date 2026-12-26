@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'forge/android_health.dart';
+import 'forge/health.dart';
 import 'medicine/medicine_controller.dart';
 import 'reminders/android_reminders.dart';
 import 'screens/home_shell.dart';
@@ -20,13 +22,16 @@ Future<void> main() async {
     overrides: [
       if (reminders != null)
         reminderPlatformProvider.overrideWithValue(reminders),
+      // Health Connect is also only on Android.
+      if (reminders != null)
+        healthPlatformProvider.overrideWithValue(AndroidHealth()),
     ],
   );
 
   if (reminders != null) {
     try {
       await reminders.start(
-        onOpened: () => container.read(homeTabProvider.notifier).show(0),
+        onOpened: () => openToday(container),
       );
     } catch (e, stack) {
       // The app still works. Setting reminders will fail and show a warning.
@@ -59,6 +64,7 @@ class LifeTrackApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Life_Track',
+        navigatorKey: appNavigator,
         debugShowCheckedModeBanner: false,
         // Always dark, whatever the phone's own setting.
         theme: appTheme,

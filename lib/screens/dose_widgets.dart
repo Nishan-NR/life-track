@@ -9,68 +9,17 @@ import '../medicine/dose_record.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
 import '../reminders/reminder_platform.dart';
-import 'home_shell.dart';
+import '../theme/app_theme.dart';
+import 'medicine_screen.dart';
+import 'neon.dart';
 import 'task_actions.dart';
-
-/// Today's doses in time order. Takes no space if there are none.
-class TodayDoses extends ConsumerWidget {
-  const TodayDoses({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final medicine = ref.watch(medicineProvider);
-    if (medicine.hasError) {
-      return LoadProblem(
-        what: 'medicines',
-        onRetry: () => ref.invalidate(medicineProvider),
-      );
-    }
-    final data = medicine.value;
-    if (data == null || data.current.isEmpty && data.records.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final now = ref.watch(nowProvider);
-    final zone = ref.watch(zoneProvider);
-    final doses = data.dosesForToday(now, zone);
-    DoseStatus status(Dose d) =>
-        doseStatus(d.key, data.records[d.key], now: now, zone: zone);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (data.current.isNotEmpty) const ReminderWarning(),
-        if (doses.isNotEmpty)
-          Card.outlined(
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Text(
-                    'Medicine',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                for (final d in doses)
-                  DoseTile(d, data.records[d.key], key: ValueKey('${d.key}')),
-                if (doses.any((d) => status(d) == DoseStatus.notRecorded))
-                  const MissedDoseNote(),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
 
 class MissedDoseNote extends StatelessWidget {
   const MissedDoseNote({super.key});
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
         child: Text(
           'Not sure what to do about a dose? Check the label, or ask a doctor '
           'or pharmacist.',
@@ -114,104 +63,6 @@ IconData doseStatusIcon(DoseStatus status) => switch (status) {
       DoseStatus.taken => Icons.check_circle,
       DoseStatus.skipped => Icons.remove_circle_outline,
     };
-
-class DoseTile extends ConsumerWidget {
-  const DoseTile(this.dose, this.record, {super.key});
-
-  final Dose dose;
-  final DoseRecord? record;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final zone = ref.watch(zoneProvider);
-    final now = ref.watch(nowProvider);
-    final status = doseStatus(dose.key, record, now: now, zone: zone);
-    final controller = ref.read(medicineProvider.notifier);
-    final colors = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final taken = status == DoseStatus.taken;
-    final answered = taken || status == DoseStatus.skipped;
-    final yesterday = dose.key.day != Day.of(zone.wall(now));
-
-    return Container(
-      color: taken ? colors.primaryContainer : null,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${dose.key.time.label}${yesterday ? ', yesterday' : ''}  '
-            '${dose.details.name}',
-            style: text.titleMedium,
-          ),
-          if (dose.details.note.isNotEmpty) Text(dose.details.note),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Icon(
-                doseStatusIcon(status),
-                size: 20,
-                color: taken ? colors.primary : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  doseStatusText(context, status, dose.key, record, zone),
-                  style: taken ? text.titleSmall : text.bodyMedium,
-                ),
-              ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (answered)
-                TextButton(
-                  onPressed: () =>
-                      saveChange(context, controller.clear(dose.key)),
-                  child: const Text('Undo'),
-                )
-              else ...[
-                if (status == DoseStatus.due)
-                  FilledButton(
-                    onPressed: () => _taken(context, ref),
-                    child: const Text('Taken'),
-                  )
-                else
-                  FilledButton.tonal(
-                    onPressed: () => status == DoseStatus.notRecorded
-                        ? recordLateDose(context, ref, dose.key)
-                        : _taken(context, ref),
-                    child: const Text('Taken'),
-                  ),
-                if (status == DoseStatus.due || status == DoseStatus.snoozed)
-                  TextButton(
-                    onPressed: () =>
-                        saveChange(context, controller.snooze(dose.key)),
-                    child: const Text('Snooze'),
-                  ),
-                TextButton(
-                  onPressed: () => saveChange(
-                    context,
-                    controller.answer(dose.key, DoseAnswer.skipped),
-                  ),
-                  child: const Text('Skip'),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _taken(BuildContext context, WidgetRef ref) => saveForXp(
-        context,
-        ref
-            .read(medicineProvider.notifier)
-            .answer(dose.key, DoseAnswer.taken),
-      );
-}
 
 /// Asks when an unrecorded dose was taken, since it may not have been just now.
 Future<void> recordLateDose(
@@ -261,12 +112,56 @@ Future<void> recordLateDose(
       return;
     }
   }
+  final controller = ref.read(medicineProvider.notifier);
   await saveForXp(
     context,
-    ref
-        .read(medicineProvider.notifier)
-        .answer(key, DoseAnswer.taken, at: at),
+    controller.answer(key, DoseAnswer.taken, at: at, onlyIfOpen: true),
+    done: 'Taken',
+    undo: () => controller.clear(key),
   );
+}
+
+/// One line on Today when reminders may not ring. It leads to the page that
+/// explains and fixes it. Takes no space when all is well.
+class ReminderAlert extends ConsumerWidget {
+  const ReminderAlert({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final health = ref.watch(reminderHealthProvider);
+    final text = switch (health) {
+      ReminderHealth.ok => null,
+      ReminderHealth.blocked => "Reminders can't ring yet",
+      ReminderHealth.mayBeLate => 'Reminders may come late',
+      ReminderHealth.unsupported => 'Reminders only ring on an Android phone',
+      null => "Reminders couldn't be set",
+    };
+    if (text == null) return const SizedBox.shrink();
+    final problem = health != ReminderHealth.unsupported;
+    return NeonCard(
+      glow: problem ? AppColors.cyan : null,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      onTap: () => openMedicinePage(context),
+      tapHint: 'open Medicine and reminders',
+      child: Row(
+        children: [
+          Icon(
+            problem ? Icons.notifications_off_outlined : Icons.info_outline,
+            color: problem ? AppColors.cyan : AppColors.quietText,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+          ),
+          if (problem) ...[
+            const SizedBox(width: 8),
+            const Pill('Fix', color: AppColors.cyan),
+          ],
+          const Icon(Icons.chevron_right, color: AppColors.quietText),
+        ],
+      ),
+    );
+  }
 }
 
 /// Explains why reminders may not ring, with a button to fix it. Takes no

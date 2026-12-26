@@ -159,7 +159,7 @@ void main() {
 
   group('screens', () {
     Future<void> openApp(WidgetTester tester, [ReminderPlatform? platform]) async {
-      tester.view.physicalSize = const Size(360, 740); // a small phone
+      tester.view.physicalSize = const Size(360, 2400); // tall, so that everything is built
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(UncontrolledProviderScope(
@@ -178,7 +178,9 @@ void main() {
     testWidgets('adds a medicine, with nothing filled in for the user',
         (tester) async {
       await openApp(tester);
-      await tester.tap(find.text('Medicine'));
+      await tester.tap(find.byTooltip('Your profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Medicine and reminders'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add medicine'));
       await tester.pumpAndSettle();
@@ -215,7 +217,7 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Taken'), findsOneWidget,
           reason: 'only the evening dose still has a button');
 
-      await tester.tap(find.text('Undo'));
+      await tester.tap(find.widgetWithText(TextButton, 'Undo').first);
       await tester.pumpAndSettle();
       expect(find.text('Due now'), findsOneWidget);
       expect((await saved()).records, isEmpty);
@@ -246,7 +248,9 @@ void main() {
       phone.healthNow = ReminderHealth.blocked;
       await openApp(tester);
       expect(find.textContaining("Reminders can't ring yet"), findsOneWidget);
-      await tester.tap(find.text('Allow reminders').first);
+      await tester.tap(find.textContaining("Reminders can't ring yet"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Allow reminders'));
       await tester.pumpAndSettle();
       expect(find.textContaining("Reminders can't ring yet"), findsNothing);
     });
@@ -266,7 +270,9 @@ void main() {
         (tester) async {
       await addMine([eight, nine]);
       await openApp(tester);
-      await tester.tap(find.text('Medicine').last);
+      await tester.tap(find.byTooltip('Your profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Medicine and reminders'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mine').last);
       await tester.pumpAndSettle();
@@ -286,7 +292,9 @@ void main() {
       await addMine([eight, nine]);
       now = zone.instant(day, const ClockTime(12, 0));
       await openApp(tester);
-      await tester.tap(find.text('Medicine').last);
+      await tester.tap(find.byTooltip('Your profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Medicine and reminders'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();

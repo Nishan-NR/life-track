@@ -2,17 +2,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/day.dart';
 import '../data/json_store.dart';
+import '../forge/activity.dart';
+import '../forge/activity_repository.dart';
+import '../forge/forge_data.dart';
+import '../forge/forge_repository.dart';
 import '../medicine/dose_record.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_data.dart';
 import '../medicine/medicine_repository.dart';
+import '../quests/quests.dart';
 import '../tasks/task.dart';
+import '../tasks/task_book.dart';
 import '../tasks/task_repository.dart';
+import 'mission_days.dart';
+import 'saved_levels.dart';
+import 'streak_log.dart';
 import 'xp.dart';
 
 /// Reads the XP ledger.
 ///
-/// Each award is saved inside the task or dose it belongs to, in one write. So
+/// Each award is saved inside the task, dose or workout it belongs to, in one write. So
 /// the two can never disagree, and the app and the background code for reminder
 /// buttons cannot overwrite each other's XP. When an item is deleted, its XP is
 /// first copied to a "kept" entry, which counts only once the item is gone.
@@ -21,34 +30,72 @@ class XpRepository {
 
   static const _keptTask = 'xp_kept/task/';
   static const _keptMedicine = 'xp_kept/medicine/';
+  static const _keptTaken = 'taken_kept/';
   static const _start = 'xp_start';
 
   final JsonStore _store;
 
   /// Throws a [FormatException] if any saved data cannot be read, so that a
   /// wrong total is never shown.
-  Future<XpLedger> load() async =>
-      XpLedger(tasks: await _tasks(), doses: await _doses());
+  Future<XpLedger> load() => _load(readableOnly: false);
 
   /// For working out a new award. Damaged tasks must not stop a dose from being
   /// recorded, or the other way round, so what cannot be read is left out.
-  Future<XpLedger> loadReadable() async => XpLedger(
-        tasks: await _orNone(_tasks),
-        doses: await _orNone(_doses),
-      );
+  Future<XpLedger> loadReadable() => _load(readableOnly: true);
 
-  static Future<List<XpAward>> _orNone(
-    Future<List<XpAward>> Function() read,
-  ) async {
-    try {
-      return await read();
-    } on FormatException {
-      return const [];
+  Future<XpLedger> _load({required bool readableOnly}) async {
+    Future<T> read<T>(Future<T> Function() read, T none) async {
+      try {
+        return await read();
+      } on FormatException {
+        if (readableOnly) return none;
+        rethrow;
+      }
     }
+
+    final book = await read(TaskRepository(_store).load, TaskBook([]));
+    final medicine =
+        await read(MedicineRepository(_store).load, const MedicineData());
+    final forge = await read(ForgeRepository(_store).load, const ForgeData());
+    final activities =
+        await read(ActivityRepository(_store).load, const ActivityData());
+    final log = await read(() => StreakLog.load(_store), null);
+    final taken = await read(() => _taken(medicine), const <Day, int>{});
+    return XpLedger(
+      tasks: await read(() => _tasks(book), const []),
+      doses: await read(() => _doses(medicine), const []),
+      workouts: [
+        for (final h in forge.history) h.award,
+        for (final l in activities.logs) l.award,
+      ],
+      quests: await read(_quests, const []),
+      steps: await read(_steps, const []),
+      bosses: await read(_bosses, const []),
+      days: log == null
+          ? null
+          : MissionDays(
+              start: log.start,
+              book: book,
+              taken: taken,
+              workoutOn: (day) => log.hadWorkout(day, forge),
+            ),
+    );
   }
 
-  Future<List<XpAward>> _tasks() async {
-    final tasks = await TaskRepository(_store).load();
+  Future<List<XpAward>> _quests() async => [
+        for (final day in (await QuestRepository(_store).load()).done.values)
+          ...day.values,
+      ];
+
+  Future<List<XpAward>> _steps() async => [
+        for (final level in (await SavedLevels.load(_store)).stepAwards.values)
+          ...level.values,
+      ];
+
+  Future<List<XpAward>> _bosses() async =>
+      [...(await SavedLevels.load(_store)).challenges.values];
+
+  Future<List<XpAward>> _tasks(TaskBook tasks) async {
     final kept = await _store.readAll(_keptTask);
     final ids = {for (final t in tasks) t.id};
     return _checked(() => [
@@ -59,8 +106,7 @@ class XpRepository {
         ]);
   }
 
-  Future<List<XpAward>> _doses() async {
-    final data = await MedicineRepository(_store).load();
+  Future<List<XpAward>> _doses(MedicineData data) async {
     final kept = await _store.readAll(_keptMedicine);
     final ids = {for (final m in data.medicines) m.id};
     bool isGone(String id) =>
@@ -75,7 +121,32 @@ class XpRepository {
         ]);
   }
 
-  static List<XpAward> _checked(List<XpAward> Function() read) {
+  /// How many doses were taken on each day.
+  Future<Map<Day, int>> _taken(MedicineData data) async {
+    final kept = await _store.readAll(_keptTaken);
+    final ids = {for (final m in data.medicines) m.id};
+    final taken = <Day, int>{};
+    void add(Day day, int count) =>
+        taken.update(day, (n) => n + count, ifAbsent: () => count);
+    return _checked(() {
+      bool isGone(String id) =>
+          !ids.contains(id) && kept.containsKey('$_keptTaken$id');
+      for (final MapEntry(:key, :value) in data.records.entries) {
+        if (value.answer == DoseAnswer.taken && !isGone(key.medicineId)) {
+          add(key.day, 1);
+        }
+      }
+      for (final MapEntry(:key, :value) in kept.entries) {
+        if (!isGone(key.substring(_keptTaken.length))) continue;
+        for (final day in (value as Map<String, Object?>).entries) {
+          add(Day.parse(day.key), day.value as int);
+        }
+      }
+      return taken;
+    });
+  }
+
+  static T _checked<T>(T Function() read) {
     try {
       return read();
     } on TypeError catch (e) {
@@ -88,16 +159,21 @@ class XpRepository {
       ? _store.remove('$_keptTask${task.id}')
       : _store.write('$_keptTask${task.id}', task.award!.toJson());
 
-  /// Call before deleting a medicine with its history. Only a total for each
-  /// day is kept, not the doses.
+  /// Call before deleting a medicine with its history. Only the XP and the
+  /// number of taken doses of each day are kept, not the doses.
   Future<void> keepMedicine(String id, MedicineData data) async {
     final days = <String, int>{};
+    final taken = <String, int>{};
     for (final MapEntry(:key, :value) in data.records.entries) {
+      if (key.medicineId == id && value.answer == DoseAnswer.taken) {
+        taken.update('${key.day}', (n) => n + 1, ifAbsent: () => 1);
+      }
       final award = value.award;
       if (key.medicineId != id || award == null) continue;
       days.update('${award.day}', (xp) => xp + award.xp,
           ifAbsent: () => award.xp);
     }
+    if (taken.isNotEmpty) await _store.write('$_keptTaken$id', taken);
     if (days.isNotEmpty) await _store.write('$_keptMedicine$id', days);
   }
 

@@ -154,22 +154,32 @@ class MedicineController extends AsyncNotifier<MedicineData> {
 
   /// Records an answer, at [at] if the user chose a time, or else now.
   /// Returns the XP this gave, or null if it gave none.
+  ///
+  /// With [onlyIfOpen], a dose that already has an answer keeps it, so a second
+  /// tap can't change what was recorded.
   Future<XpAward?> answer(
     DoseKey key,
     DoseAnswer answer, {
     DateTime? at,
+    bool onlyIfOpen = false,
   }) async {
     XpAward? given;
     await _record(key, (data) async {
+      final old = data.records[key];
+      if (onlyIfOpen && old?.answer != null) return old;
       final record =
           await _doses.withXp(key, _doses.answered(answer, at: at), data);
-      if (data.records[key]?.award == null) given = record.award;
+      if (old?.award == null) given = record.award;
       return record;
     });
     return given;
   }
 
-  Future<void> snooze(DoseKey key) => _record(key, (_) => _doses.snoozed());
+  /// Does nothing if the dose already has an answer.
+  Future<void> snooze(DoseKey key) => _record(key, (data) {
+        final old = data.records[key];
+        return old?.answer == null ? _doses.snoozed() : old;
+      });
 
   /// Undoes an answer or a snooze.
   Future<void> clear(DoseKey key) => _record(key, (_) => null);
@@ -200,7 +210,9 @@ class MedicineController extends AsyncNotifier<MedicineData> {
     FutureOr<DoseRecord?> Function(MedicineData) record,
   ) =>
       _queue(() async {
-        final data = await future;
+        await future;
+        // Read again, in case a reminder was answered in the background.
+        final data = await _repository.load();
         final next = await record(data);
         await _repository.saveRecord(key, next);
         final records = {...data.records};

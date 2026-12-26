@@ -45,6 +45,15 @@ class MedicineData {
     ];
   }
 
+  /// The first dose in the week after [today], or null if there is none.
+  Dose? nextDoseAfter(Day today) {
+    for (var i = 1; i <= 7; i++) {
+      final doses = dosesOn(today.addDays(i));
+      if (doses.isNotEmpty) return doses.first;
+    }
+    return null;
+  }
+
   /// The first day with any plan, or null if there are no medicines.
   Day? get firstDay {
     Day? first;

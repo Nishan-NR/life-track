@@ -44,6 +44,9 @@ class Day implements Comparable<Day> {
   DateTime at(ClockTime time) =>
       DateTime.utc(year, month, day, time.hour, time.minute);
 
+  /// The Sunday on or before this day, on which its week starts.
+  Day get sunday => addDays(-(weekday % 7));
+
   int daysUntil(Day other) => other._utc.difference(_utc).inDays;
 
   Day addDays(int days) => Day(year, month, day + days);
