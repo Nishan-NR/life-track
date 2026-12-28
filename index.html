@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/life-track/">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Life_Track</title>
+  <meta name="description" content="A to-do, habit and workout app that turns your day into missions, XP and levels. Try it in your browser: nothing to install, and no account.">
+  <meta name="theme-color" content="#0D0F16">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Life_Track">
+  <meta property="og:description" content="A to-do, habit and workout app that turns your day into missions, XP and levels.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Life_Track">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0D0F16; }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 20px; padding: 24px;
+      color: #EAEDF5; text-align: center;
+      font: 500 24px/1.4 Roboto, system-ui, sans-serif;
+    }
+    #loading img { width: 96px; height: 96px; animation: glow 1.8s ease-in-out infinite; }
+    #loading p { margin: 0; color: #B3BACB; font-size: 16px; font-weight: 400; }
+    @keyframes glow { 50% { opacity: .55; } }
+    @media (prefers-reduced-motion: reduce) { #loading img { animation: none; } }
+  </style>
+</head>
+<body>
+  <div id="loading" role="status">
+    <img src="icons/Icon-192.png" alt="">
+    <div>Life_Track</div>
+    <p id="loading-text">Loading…</p>
+    <noscript><p>This app needs JavaScript.</p></noscript>
+  </div>
+  <script>
+    // Flutter draws the app on top, then this is no longer needed.
+    addEventListener('flutter-first-frame', function () {
+      document.getElementById('loading').remove();
+    });
+    function loadingFailed() {
+      var text = document.getElementById('loading-text');
+      if (text) text.textContent = "The app couldn't load. Check your connection and reload the page.";
+    }
+    // Also for the scripts that Flutter adds itself.
+    addEventListener('error', function (event) {
+      if (event.target.tagName === 'SCRIPT') loadingFailed();
+    }, true);
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
