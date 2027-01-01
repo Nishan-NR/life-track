@@ -1,0 +1,37 @@
+# LIFE TRACK SKILL FILE: A FILLED-IN EXAMPLE
+
+
+1. What skill do you want to learn?
+Guitar
+
+
+2. Which topics are inside this skill?
+Parts of the guitar
+Tuning
+Holding the guitar and the pick
+Reading chord diagrams
+Open chords
+Strumming patterns
+Changing chords smoothly
+Playing with a metronome
+Reading tabs
+Barre chords
+Fingerpicking
+Playing by ear
+
+
+3. Which challenges do you want to beat?
+Tune the guitar without help (easy)
+Play three open chords cleanly (easy)
+Keep a strumming pattern for two minutes
+Play one song from start to end (medium)
+Play a riff from tabs
+Play a song with barre chords (hard)
+Work out a simple melody by ear (hard)
+
+
+4. How many levels do you want?
+
+
+5. Where will you learn it?
+JustinGuitar: https://www.justinguitar.com

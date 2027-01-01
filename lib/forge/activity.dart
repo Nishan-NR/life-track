@@ -1,6 +1,8 @@
 import '../core/day.dart';
 import '../levels/xp.dart';
+import 'lifts.dart';
 import 'session.dart';
+import 'weight.dart';
 
 /// How a workout is measured. Both kinds also have a running clock.
 enum Tracking { timer, sets }
@@ -79,21 +81,60 @@ class Activity {
 
 /// One set in a started workout.
 class SetEntry {
-  const SetEntry({this.reps, this.at});
+  const SetEntry({
+    this.reps,
+    this.weight,
+    this.at,
+    this.quick = false,
+    this.byHand = false,
+  });
 
   factory SetEntry.fromJson(Map<String, Object?> json) => SetEntry(
         reps: json['reps'] as int?,
+        weight: weightFromJson(json['weight']),
         at: _time(json['at']),
+        quick: json['quick'] as bool? ?? false,
+        byHand: json['byHand'] as bool? ?? false,
       );
 
-  /// Typed by hand, or filled in from last time.
+  /// Typed by hand, or filled in from last time. Null if it is not known.
   final int? reps;
+
+  /// Null if it is done without a weight.
+  final Weight? weight;
 
   /// When it was ticked, or null.
   final DateTime? at;
 
+  /// Ticked with the whole exercise, with the numbers that were filled in.
+  final bool quick;
+
+  /// Whether the weight or reps were typed.
+  final bool byHand;
+
+  /// Ticked with the whole exercise. Numbers that were typed still count.
+  SetEntry ticked(DateTime now) => at != null
+      ? this
+      : SetEntry(
+          reps: reps,
+          weight: weight,
+          at: now,
+          quick: !byHand,
+          byHand: byHand,
+        );
+
+  /// Ticked by itself, or unticked with null.
+  SetEntry withTick(DateTime? at) =>
+      SetEntry(reps: reps, weight: weight, at: at, byHand: byHand);
+
   Map<String, Object?> toJson() =>
-      {'reps': ?reps, 'at': ?at?.toUtc().toIso8601String()};
+      {
+        'reps': ?reps,
+        'weight': ?weight?.toJson(),
+        'at': ?at?.toUtc().toIso8601String(),
+        if (quick) 'quick': true,
+        if (byHand) 'byHand': true,
+      };
 }
 
 class ExerciseSets {
@@ -113,6 +154,7 @@ class ExerciseSets {
   final List<SetEntry> sets;
 
   int get done => sets.where((s) => s.at != null).length;
+  bool get isDone => sets.isNotEmpty && done == sets.length;
 
   Map<String, Object?> toJson() =>
       {'name': name, 'sets': [for (final s in sets) s.toJson()]};
@@ -129,6 +171,7 @@ class ActivitySession {
     this.runningSince,
     List<ExerciseSets> exercises = const [],
     this.rest,
+    this.byTick = false,
   }) : exercises = List.unmodifiable(exercises);
 
   factory ActivitySession.fromJson(Map<String, Object?> json) =>
@@ -146,6 +189,7 @@ class ActivitySession {
           null => null,
           final rest => SetTimer.fromJson(rest as Map<String, Object?>),
         },
+        byTick: json['byTick'] as bool? ?? false,
       );
 
   final String id;
@@ -161,6 +205,15 @@ class ActivitySession {
   final DateTime? runningSince;
   final List<ExerciseSets> exercises;
   final SetTimer? rest;
+
+  /// Started by ticking an exercise. Unticking it again takes that back.
+  final bool byTick;
+
+  /// Whether there is nothing in it to keep.
+  bool get isUntouched =>
+      setsDone == 0 && !exercises.any((e) => e.sets.any((s) => s.byHand));
+
+  bool get allDone => exercises.isNotEmpty && exercises.every((e) => e.isDone);
 
   bool get paused => runningSince == null;
 
@@ -213,6 +266,7 @@ class ActivitySession {
             runningSince == null ? this.runningSince : runningSince(),
         exercises: exercises ?? this.exercises,
         rest: rest == null ? this.rest : rest(),
+        byTick: byTick,
       );
 
   Map<String, Object?> toJson() => {
@@ -223,22 +277,68 @@ class ActivitySession {
         'runningSince': ?runningSince?.toUtc().toIso8601String(),
         'exercises': [for (final e in exercises) e.toJson()],
         'rest': ?rest?.toJson(),
+        if (byTick) 'byTick': true,
       };
 }
 
-/// The reps of each finished set of one exercise.
+/// The reps of each finished set of one exercise, and the weights if it had any.
 class ExerciseLog {
-  ExerciseLog(this.name, List<int> reps) : reps = List.unmodifiable(reps);
+  ExerciseLog(
+    this.name,
+    List<int> reps, {
+    List<Weight?> weights = const [],
+    this.plan,
+    Set<int> quick = const {},
+  })  : reps = List.unmodifiable(reps),
+        weights = List.unmodifiable(weights),
+        quick = Set.unmodifiable(quick);
 
-  factory ExerciseLog.fromJson(Map<String, Object?> json) => ExerciseLog(
-        json['name'] as String,
-        [for (final r in json['reps'] as List<Object?>) r as int],
-      );
+  factory ExerciseLog.fromJson(Map<String, Object?> json) {
+    final log = ExerciseLog(
+      json['name'] as String,
+      [for (final r in json['reps'] as List<Object?>) r as int],
+      weights: [
+        for (final w in json['weights'] as List<Object?>? ?? const [])
+          weightFromJson(w),
+      ],
+      plan: json['plan'] as int?,
+      quick: {
+        for (final i in json['quick'] as List<Object?>? ?? const []) i as int,
+      },
+    );
+    if (log.weights.isNotEmpty && log.weights.length != log.reps.length) {
+      throw const FormatException("The saved weights don't fit the sets");
+    }
+    return log;
+  }
 
   final String name;
+
+  /// 0 for a set that was ticked without a number.
   final List<int> reps;
 
-  Map<String, Object?> toJson() => {'name': name, 'reps': reps};
+  /// The sets that were ticked with the whole exercise. See [LiftLog.quick].
+  final Set<int> quick;
+
+  /// One for each set, or empty if none had a weight.
+  final List<Weight?> weights;
+
+  /// The reps that made a full set at that time.
+  final int? plan;
+
+  List<LiftSet> get sets => [
+        for (final (i, r) in reps.indexed)
+          (weight: weights.isEmpty ? null : weights[i], reps: r),
+      ];
+
+  Map<String, Object?> toJson() => {
+        'name': name,
+        'reps': reps,
+        if (weights.any((w) => w != null))
+          'weights': [for (final w in weights) w?.toJson()],
+        'plan': ?plan,
+        if (quick.isNotEmpty) 'quick': quick.toList(),
+      };
 }
 
 /// A finished workout. It is kept for good and never changes.
@@ -252,6 +352,7 @@ class ActivityLog {
     required this.award,
     this.jumps,
     this.exercises = const [],
+    this.finishedAt,
   });
 
   factory ActivityLog.fromJson(Map<String, Object?> json) => ActivityLog(
@@ -266,6 +367,7 @@ class ActivityLog {
           for (final e in json['exercises'] as List<Object?>)
             ExerciseLog.fromJson(e as Map<String, Object?>),
         ],
+        finishedAt: _time(json['finishedAt']),
       );
 
   final String id;
@@ -283,6 +385,22 @@ class ActivityLog {
   final int? jumps;
   final List<ExerciseLog> exercises;
 
+  /// Null in workouts saved before weights were added.
+  final DateTime? finishedAt;
+
+  List<LiftLog> get lifts => [
+        for (final e in exercises)
+          LiftLog(
+            id: id,
+            name: e.name,
+            day: day,
+            at: finishedAt ?? startedAt.add(Duration(seconds: seconds)),
+            sets: e.sets,
+            plan: e.plan,
+            quick: e.quick,
+          ),
+      ];
+
   Map<String, Object?> toJson() => {
         'id': id,
         'activity': activity.toJson(),
@@ -292,6 +410,7 @@ class ActivityLog {
         'award': award.toJson(),
         'jumps': ?jumps,
         'exercises': [for (final e in exercises) e.toJson()],
+        'finishedAt': ?finishedAt?.toUtc().toIso8601String(),
       };
 }
 
@@ -398,22 +517,28 @@ class ActivityData {
       logs.where((l) => l.activity.id == activityId).firstOrNull;
 
   /// The reps of each set the last time [exercise] was done in this workout.
-  List<int> lastReps(String activityId, String exercise) {
+  List<int> lastReps(String activityId, String exercise) =>
+      [for (final s in lastSets(activityId, exercise)) s.reps];
+
+  /// Like [lastReps], with the weights.
+  List<LiftSet> lastSets(String activityId, String exercise) {
     for (final log in logs) {
       if (log.activity.id != activityId) continue;
       for (final e in log.exercises) {
-        if (sameExercise(e.name, exercise)) return e.reps;
+        if (sameExercise(e.name, exercise)) return e.sets;
       }
     }
     return const [];
   }
 
-  /// Sets to start with: the same as last time, or a single empty one.
-  ExerciseSets prefilled(String activityId, String exercise) {
+  /// Sets to start with: the same reps as last time, or a single empty one. All
+  /// with the working [weight], if there is one.
+  ExerciseSets prefilled(String activityId, String exercise, Weight? weight) {
     final last = lastReps(activityId, exercise);
     return ExerciseSets(exercise, [
-      for (final reps in last) SetEntry(reps: reps),
-      if (last.isEmpty) const SetEntry(),
+      for (final reps in last)
+        SetEntry(reps: reps == 0 ? null : reps, weight: weight),
+      if (last.isEmpty) SetEntry(weight: weight),
     ]);
   }
 }

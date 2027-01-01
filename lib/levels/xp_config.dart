@@ -1,5 +1,13 @@
 import '../tasks/task.dart';
 
+/// Shows XP, levels, bosses and the built-in courses. Nishan switched them off on
+/// 2027-01-01, "for now". Set this to true to bring all of them back.
+///
+/// While it is off, XP is still saved quietly with each finished item, because
+/// that is also how the app knows what was done on which day. Nothing saved is
+/// ever deleted.
+const xpAndBossesOn = false;
+
 // Every number in the level system is here. The levels themselves are in
 // levels.dart. A change affects XP earned from then on. XP already earned
 // stays as it was.
@@ -26,6 +34,14 @@ const dailyTaskXpLimit = 100;
 /// Default picked by Claude, NOT confirmed by Nishan. Steps are outside the
 /// daily limit and get no streak bonus, but they do count as a streak day.
 const stepXp = 40;
+
+/// XP for each topic and each challenge in a skill that the user added. A topic
+/// gives as much as a built-in step.
+///
+/// Defaults picked by Claude, NOT confirmed by Nishan. They follow the same
+/// rules as [stepXp].
+const skillTopicXp = stepXp;
+const skillChallengeXp = 100;
 
 /// XP for a finished workout in The Forge, short version or not, if at least
 /// one set was ticked.

@@ -1,6 +1,7 @@
 import 'package:flutter_application_1/core/today.dart';
 import 'package:flutter_application_1/data/json_store.dart';
 import 'package:flutter_application_1/levels/levels.dart';
+import 'package:flutter_application_1/levels/levels_controller.dart';
 import 'package:flutter_application_1/main.dart';
 import 'package:flutter_application_1/medicine/medicine_controller.dart';
 import 'package:flutter_application_1/screens/level_up_screen.dart';
@@ -45,6 +46,8 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     final c = ProviderContainer(retry: (_, _) => null, overrides: [
+      // These are about the XP that is switched off for now.
+      xpOnProvider.overrideWithValue(true),
       jsonStoreProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => DateTime(2026, 12, 24, 9)),
       reminderPlatformProvider.overrideWithValue(FakePhone()),

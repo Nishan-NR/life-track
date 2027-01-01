@@ -9,9 +9,11 @@ import 'day_grid.dart';
 import 'day_screen.dart';
 import 'year_calendar.dart';
 
-/// How bright a day is, from 0 (no workout) to 4. Any workout is at least 1.
+/// How bright a day is, from 0 (no workout) to 4. Any workout is at least 1, and
+/// so is a day whose pushups were reached.
 int workoutLevel(DayLog? log) {
-  if (log == null || log.workouts.isEmpty) return 0;
+  if (log == null) return 0;
+  if (log.workouts.isEmpty) return log.pushupsDone ? 1 : 0;
   return switch (log.seconds ~/ 60) {
     < 15 => 1,
     < 30 => 2,
@@ -43,7 +45,7 @@ class WorkoutCalendar extends ConsumerWidget {
         .copyWith(color: AppColors.quietText);
     var first = yearStart(today);
     for (final MapEntry(:key, :value) in days.entries) {
-      if (value.workouts.isNotEmpty && key.isBefore(first)) first = key;
+      if (workoutLevel(value) > 0 && key.isBefore(first)) first = key;
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -91,7 +93,7 @@ class WorkoutCalendar extends ConsumerWidget {
         0 => 'no workouts',
         1 => '1 workout',
         _ => '$count workouts',
-      }}',
+      }}${log?.pushupsDone ?? false ? ', pushups done' : ''}',
       excludeSemantics: true,
       onTap: () => openDay(context, day),
       child: GestureDetector(

@@ -2,6 +2,7 @@ import 'package:flutter_application_1/core/day.dart';
 import 'package:flutter_application_1/core/today.dart';
 import 'package:flutter_application_1/data/json_store.dart';
 import 'package:flutter_application_1/levels/xp_repository.dart';
+import 'package:flutter_application_1/levels/levels_controller.dart';
 import 'package:flutter_application_1/main.dart';
 import 'package:flutter_application_1/medicine/medicine_controller.dart';
 import 'package:flutter_application_1/quests/quests.dart';
@@ -28,6 +29,8 @@ void main() {
 
   ProviderContainer container() {
     final c = ProviderContainer(retry: (_, _) => null, overrides: [
+      // These are about the XP that is switched off for now.
+      xpOnProvider.overrideWithValue(true),
       jsonStoreProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => now),
       reminderPlatformProvider.overrideWithValue(FakePhone()),
@@ -195,7 +198,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(on('Walk outside'), findsNothing);
-      await tap(tester, on('Daily quests'));
+      await tap(tester, on('Turn on daily quests'));
       await tap(tester, find.byType(Switch));
       await tester.pageBack();
       await tester.pumpAndSettle();

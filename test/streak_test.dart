@@ -39,6 +39,8 @@ void main() {
 
   ProviderContainer container() =>
       ProviderContainer(retry: (_, _) => null, overrides: [
+        // These are about the XP that is switched off for now.
+        xpOnProvider.overrideWithValue(true),
         jsonStoreProvider.overrideWithValue(store),
         clockProvider.overrideWithValue(() => wall),
         zoneProvider.overrideWithValue(zone),

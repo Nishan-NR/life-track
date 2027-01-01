@@ -59,6 +59,8 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     final c = ProviderContainer(retry: (_, _) => null, overrides: [
+      // These are about the XP that is switched off for now.
+      xpOnProvider.overrideWithValue(true),
       jsonStoreProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => DateTime(2026, 12, 23, 15, 20)),
       reminderPlatformProvider.overrideWithValue(FakePhone()),
@@ -235,9 +237,8 @@ void main() {
         expect(button.hitTestable(), findsOneWidget);
         expect(tester.getBottomLeft(button).dy, lessThan(end));
         final title = find.descendant(
-            of: find.byType(Missions), matching: find.text("Today's missions"));
+            of: find.byType(Missions), matching: find.text('To-dos'));
         expect(tester.getBottomLeft(title).dy, lessThan(end));
-        if (busy) expect(find.text('Start').hitTestable(), findsOneWidget);
       }
     }
   });

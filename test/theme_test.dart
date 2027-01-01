@@ -48,6 +48,9 @@ void main() {
     'streak label on the bright corner': (AppColors.cyan, AppColors.playerCard),
     for (final xp in [0, 1, 30, 70, 120])
       'XP number on a day with $xp XP': (onXpColor(xp), xpColor(xp)),
+    for (final n in [1, 2, 4, 7])
+      'number on a day with $n things done': (onLivedColor(n), livedColor(n)),
+    'XP on a chosen day in the year': (AppColors.violet, AppColors.background),
     'quiet text on the bright corner':
         (AppColors.quietText, AppColors.playerCard),
     'snackbar button': (c.inversePrimary, c.inverseSurface),
@@ -66,6 +69,7 @@ void main() {
     'badge icon': (AppColors.violet, AppColors.background),
     'locked badge icon': (AppColors.outline, AppColors.background),
     'edge of the chosen day': (AppColors.cyan, AppColors.background),
+    'day ahead in the year': (aheadColor, AppColors.background),
     'warning edge against background': (c.primary, c.surface),
     'warning icon': (c.primary, c.secondaryContainer),
     'calendar dot': (c.primary, c.surface),
@@ -85,6 +89,39 @@ void main() {
       }
     });
   }
+
+  for (final section in Section.values) {
+    test('${section.name} is easy to read', () {
+      final accent = section.accent;
+      final pairs = {
+        for (final back in [
+          AppColors.background,
+          AppColors.card,
+          AppColors.dialog,
+          AppColors.accentCard,
+          section.corner,
+        ])
+          'accent on $back': (accent, back),
+        'button': (section.onAccent, accent),
+        'text on a chosen item': (AppColors.onAccentCard, section.chosen),
+        'text on the corner': (AppColors.text, section.corner),
+        'quiet text on the corner': (AppColors.quietText, section.corner),
+        'quiet text on a chosen item': (AppColors.quietText, section.chosen),
+      };
+      for (final MapEntry(key: name, value: (front, back)) in pairs.entries) {
+        final ratio = contrast(front, back);
+        if (Platform.environment['SHOW_CONTRAST'] != null) {
+          // ignore: avoid_print
+          print('${ratio.toStringAsFixed(1)}  ${section.name}  $name');
+        }
+        expect(ratio, greaterThanOrEqualTo(4.5), reason: name);
+      }
+    });
+  }
+
+  test('every section has its own accent', () {
+    expect({for (final s in Section.values) s.accent}, hasLength(5));
+  });
 
   test('the Android launch screen matches the background', () {
     final xml =

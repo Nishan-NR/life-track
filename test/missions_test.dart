@@ -79,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final title = find.text("Today's missions");
+  final title = find.text('To-dos');
   final entry = find.text('Medicine and reminders');
   final page = find.widgetWithText(AppBar, 'Medicine and reminders');
 
@@ -115,20 +115,20 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('with no missions, one button starts adding one', (tester) async {
+  testWidgets('with no to-dos, one line starts adding one', (tester) async {
     await open(tester);
     expect(title, findsOneWidget);
     expect(entry, findsNothing);
-    expect(find.text('No missions yet today.'), findsOneWidget);
+    expect(find.text('No to-dos yet. Add one'), findsOneWidget);
     expect(find.textContaining('Next medicine'), findsNothing);
 
-    await tap(tester, find.widgetWithText(FilledButton, 'Add a mission'));
+    await tap(tester, find.text('No to-dos yet. Add one'));
     expect(tester.testTextInput.isVisible, isTrue);
     tester.testTextInput.enterText('Buy rice');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TaskCard, 'Buy rice'), findsOneWidget);
-    expect(find.text('No missions yet today.'), findsNothing);
+    expect(find.text('No to-dos yet. Add one'), findsNothing);
     expect(find.text('0 of 1 done'), findsOneWidget);
   });
 
@@ -142,7 +142,7 @@ void main() {
       expect(entry, findsNothing);
       expect(find.byType(TaskCard), findsNWidgets(task ? 1 : 0));
       expect(find.byType(DoseCard), findsNWidgets(medicine ? 2 : 0));
-      expect(find.text('No missions yet today.'), findsNothing);
+      expect(find.text('No to-dos yet. Add one'), findsNothing);
     }
   });
 
@@ -177,7 +177,7 @@ void main() {
     expect(find.text("That's everything for today."), findsOneWidget);
     expect(find.text('1 of 1 done'), findsOneWidget);
     expect(find.widgetWithText(TaskCard, 'Buy rice'), findsOneWidget);
-    expect(find.text('Add a mission'), findsOneWidget, reason: 'the field only');
+    expect(find.text('Add a to-do'), findsOneWidget, reason: 'the field only');
     expect(entry, findsNothing);
   });
 
@@ -185,7 +185,7 @@ void main() {
       (tester) async {
     await tester.runAsync(loadPhoneFont);
     // HONOR BRP-NX1: 1224 x 2700 at 3.25, with room for the system bars.
-    // The most that can be above them: the warning and a workout.
+    // The most that can be above them: the warning and the day card.
     await saveMedicine();
     store.saved['forge'] = '{"version":1,"workouts":[{"id":"w","name":"Push",'
         '"exercises":[{"name":"x","sets":1,"amount":1}]}],'
@@ -195,9 +195,11 @@ void main() {
     tester.view.viewPadding = const FakeViewPadding(top: 36, bottom: 48);
     await open(tester, size: const Size(377, 831));
     final bottom = tester.getTopLeft(find.byType(NavigationBar)).dy;
-    expect(find.byType(BossButton).hitTestable(), findsOneWidget);
-    expect(find.text('Start').hitTestable(), findsOneWidget);
+    expect(find.byType(BossButton), findsNothing);
+    expect(find.text('Start a streak').hitTestable(), findsOneWidget);
     expect(tester.getBottomLeft(title).dy, lessThan(bottom));
+    final dose = find.widgetWithText(FilledButton, 'Taken').first;
+    expect(tester.getBottomLeft(dose).dy, lessThan(bottom));
   });
 
   testWidgets('fits a small screen with large text', (tester) async {
@@ -230,7 +232,7 @@ void main() {
     for (final (tab, content) in [
       ('Calendar', find.byType(CalendarDatePicker)),
       ('The Forge', find.text('New workout')),
-      ('Skill Tree', find.text('Steps to the boss')),
+      ('Skill Tree', find.text('What do you want to learn?')),
       ('Today', title),
     ]) {
       await tap(

@@ -30,6 +30,7 @@ Future<Day?> pickDay(
   WidgetRef ref, {
   Day? initial,
   Day? first,
+  String? help,
 }) async {
   final today = ref.read(todayProvider);
   final earliest = first == null || first.isBefore(today) ? today : first;
@@ -37,6 +38,7 @@ Future<Day?> pickDay(
       initial == null || initial.isBefore(earliest) ? earliest : initial;
   final picked = await showDatePicker(
     context: context,
+    helpText: help,
     initialDate: start.toDateTime(),
     currentDate: today.toDateTime(),
     firstDate: earliest.toDateTime(),
@@ -58,8 +60,13 @@ Future<bool> saveChange(BuildContext context, Future<void> change) async {
   }
 }
 
+/// Whether XP is shown.
+bool xpIsOn(BuildContext context) =>
+    ProviderScope.containerOf(context, listen: false).read(xpOnProvider);
+
 /// Like [saveChange], for something that may give XP. Says how much it gave,
-/// with a short burst of light, and offers to [undo] it.
+/// with a short burst of light, and offers to [undo] it. While XP is switched
+/// off, it says [plain] instead, or else [done].
 ///
 /// If it gave none, the message is [done]. Without that, any earlier message
 /// goes away, such as "+10 XP" when a task is unticked.
@@ -67,9 +74,11 @@ Future<void> saveForXp(
   BuildContext context,
   Future<XpAward?> change, {
   Future<String> Function(XpAward award)? note,
+  Future<String> Function()? plain,
   String? done,
   Future<void> Function()? undo,
 }) async {
+  final xpOn = xpIsOn(context);
   final messenger = ScaffoldMessenger.of(context);
   final burst = Burst.over(context);
   if (!await saveChange(context, change)) return;
@@ -79,6 +88,15 @@ Future<void> saveForXp(
     if (done == null) return messenger.hideCurrentSnackBar();
     burst.play(done);
     return showNote(messenger, done, action: action);
+  }
+  if (!xpOn) {
+    burst.play('Done!');
+    return showNote(
+      messenger,
+      plain == null ? done ?? 'Done!' : await plain(),
+      action: action,
+      duration: const Duration(seconds: 5),
+    );
   }
   final short = '+${award.xp} XP';
   burst.play(award.xp == 0 ? 'Done!' : short);
@@ -172,8 +190,9 @@ Future<void> dropTask(BuildContext context, WidgetRef ref, Task task) async {
   );
 }
 
-/// Shows the difficulty, and opens a short list to change it.
-class DifficultyPicker extends StatelessWidget {
+/// Shows the difficulty, and opens a short list to change it. It only decides
+/// how much XP a to-do gives, so it is hidden while XP is switched off.
+class DifficultyPicker extends ConsumerWidget {
   const DifficultyPicker({
     super.key,
     required this.value,
@@ -189,29 +208,32 @@ class DifficultyPicker extends StatelessWidget {
   static const _icon = Icon(Icons.bar_chart);
 
   @override
-  Widget build(BuildContext context) => MenuAnchor(
-        menuChildren: [
-          for (final d in Difficulty.values)
-            MenuItemButton(
-              leadingIcon: Icon(
-                d == value
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-              ),
-              onPressed: () => onChanged(d),
-              child: Text('${d.label}, ${taskXp[d]} XP'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(xpOnProvider)) return const SizedBox.shrink();
+    return MenuAnchor(
+      menuChildren: [
+        for (final d in Difficulty.values)
+          MenuItemButton(
+            leadingIcon: Icon(
+              d == value
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
             ),
-        ],
-        builder: (context, menu, _) {
-          void toggle() => menu.isOpen ? menu.close() : menu.open();
-          return iconOnly
-              ? IconButton(tooltip: _tooltip, icon: _icon, onPressed: toggle)
-              : ActionChip(
-                  avatar: _icon,
-                  label: Text(value.label),
-                  tooltip: _tooltip,
-                  onPressed: toggle,
-                );
-        },
-      );
+            onPressed: () => onChanged(d),
+            child: Text('${d.label}, ${taskXp[d]} XP'),
+          ),
+      ],
+      builder: (context, menu, _) {
+        void toggle() => menu.isOpen ? menu.close() : menu.open();
+        return iconOnly
+            ? IconButton(tooltip: _tooltip, icon: _icon, onPressed: toggle)
+            : ActionChip(
+                avatar: _icon,
+                label: Text(value.label),
+                tooltip: _tooltip,
+                onPressed: toggle,
+              );
+      },
+    );
+  }
 }

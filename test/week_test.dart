@@ -70,6 +70,8 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       final c = ProviderContainer(retry: (_, _) => null, overrides: [
+        // These are about the XP that is switched off for now.
+        xpOnProvider.overrideWithValue(true),
         jsonStoreProvider.overrideWithValue(store),
         clockProvider.overrideWithValue(() => DateTime(2027, 1, 1, 9)),
         reminderPlatformProvider.overrideWithValue(FakePhone()),

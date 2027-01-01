@@ -6,17 +6,22 @@ import '../core/today.dart';
 import '../forge/activity_controller.dart';
 import '../forge/forge_controller.dart';
 import '../forge/forge_data.dart';
+import '../forge/lift_controller.dart';
 import '../forge/session.dart';
+import '../forge/weight.dart';
 import '../forge/workout.dart';
+import '../levels/levels_controller.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import 'activity_widgets.dart';
 import 'day_screen.dart';
 import 'forge_widgets.dart';
 import 'home_shell.dart';
+import 'lift_widgets.dart';
 import 'loop_editor.dart';
 import 'medicine_screen.dart';
 import 'neon.dart';
-import 'session_screen.dart';
+import 'pushup_widgets.dart';
 import 'task_actions.dart';
 import 'workout_editor.dart';
 
@@ -37,16 +42,14 @@ class ForgeScreen extends ConsumerWidget {
     if (data == null) return const Center(child: CircularProgressIndicator());
     final today = ref.watch(todayProvider);
     final workouts = data.plan.workouts;
-    final quiet = Theme.of(context)
-        .textTheme
-        .bodyMedium!
-        .copyWith(color: AppColors.quietText);
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         const OpenActivityCard(),
         _Today(data, today),
         for (final p in data.earlier(today)) _Earlier(p),
+        const SectionTitle('Every day'),
+        const ForgePushups(),
         if (ref.watch(activityProvider).hasError)
           LoadProblem(
             what: 'workouts',
@@ -59,30 +62,18 @@ class ForgeScreen extends ConsumerWidget {
           LastSevenDays(),
           HealthNotice(),
         ],
+        const BestsSection(),
         if (workouts.isEmpty) ...[
           const SectionTitle('Plans and loops'),
-          NeonCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Make a workout with your own exercises, then plan it for a date or put it '
-                  'in a loop.',
-                  style: quiet,
-                ),
-                const SizedBox(height: 12),
-                const _NewWorkoutButton(),
-              ],
-            ),
-          ),
+          const NewWorkoutCard(),
         ],
         if (workouts.isNotEmpty) ...[
           const SectionTitle('Next 7 days'),
           _Week(today),
           const SectionTitle('Your loop'),
           _LoopCard(data.plan),
-          SectionTitle('Workouts to plan', trailing: '${workouts.length}'),
-          for (final w in workouts) _WorkoutTile(w, key: ValueKey(w.id)),
+          SectionTitle('Your workouts', trailing: '${workouts.length}'),
+          for (final w in workouts) WorkoutTile(w, key: ValueKey(w.id)),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: _NewWorkoutButton(),
@@ -97,8 +88,7 @@ class ForgeScreen extends ConsumerWidget {
               child: TextButton(
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const WorkoutHistoryScreen(),
+                  sectionRoute<void>(Section.forge, (_) => const WorkoutHistoryScreen(),
                   ),
                 ),
                 child: const Text('See all'),
@@ -108,6 +98,30 @@ class ForgeScreen extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// What the user's own workouts are for, and the way to make one.
+class NewWorkoutCard extends StatelessWidget {
+  const NewWorkoutCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => NeonCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Make a workout with your own exercises, then plan it for a date '
+              'or put it in a loop.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium!
+                  .copyWith(color: AppColors.quietText),
+            ),
+            const SizedBox(height: 12),
+            const _NewWorkoutButton(),
+          ],
+        ),
+      );
 }
 
 class _NewWorkoutButton extends StatelessWidget {
@@ -140,34 +154,14 @@ class _Today extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle('Today'),
-        if (session != null)
-          NeonCard(
-            glow: AppColors.cyan,
-            child: ActionRow(
-              icon: Icons.fitness_center,
-              title: session.workout.name,
-              text: setsLabel(session),
-              action: FilledButton(
-                onPressed: () => openSession(context),
-                child: const Text('Continue'),
-              ),
-            ),
-          ),
+        if (session != null) OpenWorkoutCard(session),
         for (final p in planned)
           NeonCard(
-            glow: session == null && p == planned.first ? AppColors.cyan : null,
+            glow: session == null && p == planned.first ? context.accent : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ActionRow(
-                  icon: Icons.fitness_center,
-                  title: p.workout.name,
-                  text: p.workout.size,
-                  action: FilledButton(
-                    onPressed: () => startWorkout(context, ref, p),
-                    child: const Text('Start'),
-                  ),
-                ),
+                PlannedStart(p),
                 const SizedBox(height: 4),
                 Wrap(
                   alignment: WrapAlignment.end,
@@ -396,38 +390,25 @@ class _LoopCard extends ConsumerWidget {
   }
 }
 
-class _WorkoutTile extends ConsumerWidget {
-  const _WorkoutTile(this.workout, {super.key});
+class WorkoutTile extends ConsumerWidget {
+  const WorkoutTile(this.workout, {super.key});
 
   final Workout workout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(forgeProvider.notifier);
-    return ListTile(
-      title: Text(workout.name),
-      subtitle: Text([for (final e in workout.exercises) e.name].join(', ')),
-      onTap: () => openWorkoutEditor(context, workout),
-      trailing: PopupMenuButton<void Function()>(
+    Future<void> plan() async {
+      final day = await pickDay(context, ref);
+      if (day == null || !context.mounted) return;
+      await planWorkout(context, ref, workout.id, day);
+    }
+
+    final text = Theme.of(context).textTheme;
+    final more = PopupMenuButton<void Function()>(
         tooltip: 'More for ${workout.name}',
         onSelected: (action) => action(),
         itemBuilder: (_) => [
-          PopupMenuItem(
-            value: () => startWorkout(
-              context,
-              ref,
-              PlannedWorkout(workout, const WorkoutSource.free()),
-            ),
-            child: const Text('Start now'),
-          ),
-          PopupMenuItem(
-            value: () async {
-              final day = await pickDay(context, ref);
-              if (day == null || !context.mounted) return;
-              await planWorkout(context, ref, workout.id, day);
-            },
-            child: const Text('Plan for a date'),
-          ),
           PopupMenuItem(
             value: () => openWorkoutEditor(context, workout),
             child: const Text('Edit'),
@@ -445,6 +426,53 @@ class _WorkoutTile extends ConsumerWidget {
               'Deleted "${workout.name}". Your history stays.',
             ),
             child: const Text('Delete'),
+          ),
+        ],
+      );
+    return NeonCard(
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      workout.name,
+                      style: text.titleSmall!.copyWith(fontSize: 16),
+                    ),
+                    Text(
+                      [for (final e in workout.exercises) e.name].join(', '),
+                      style: text.bodyMedium!
+                          .copyWith(color: AppColors.quietText),
+                    ),
+                  ],
+                ),
+              ),
+              more,
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              FilledButton(
+                onPressed: () => startWorkout(
+                  context,
+                  ref,
+                  PlannedWorkout(workout, const WorkoutSource.free()),
+                ),
+                child: const Text('Start now'),
+              ),
+              OutlinedButton(
+                onPressed: plan,
+                child: const Text('Plan for a date'),
+              ),
+            ],
           ),
         ],
       ),
@@ -474,6 +502,7 @@ class HistoryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = finished.session;
     final today = ref.watch(todayProvider);
+    final book = ref.watch(liftBookProvider);
     return ExpansionTile(
       key: PageStorageKey(session.id),
       shape: const Border(),
@@ -483,7 +512,7 @@ class HistoryTile extends ConsumerWidget {
         [
           dayLabel(context, finished.day, today),
           if (session.short) 'short version',
-          '${finished.award.xp} XP',
+          if (ref.watch(xpOnProvider)) '${finished.award.xp} XP',
         ].join(', '),
       ),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -494,7 +523,14 @@ class HistoryTile extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Text(
               '${e.name}: ${session.doneOf(i)} of ${e.sets} sets '
-              '(${e.summary})',
+              '(${[
+                e.summary,
+                if (session.liftsOf(i) case final sets when sets.isNotEmpty)
+                  'did ${liftsLabel(sets, book.unitOf(e.name))}',
+                if (session.hasWeight(i) &&
+                    book.recordOf(session.id, e.name) != null)
+                  'new best',
+              ].join(', ')})',
             ),
           ),
         if (finished.day == today)
@@ -514,7 +550,10 @@ class WorkoutHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(forgeProvider).value?.history ?? const [];
     return Scaffold(
-      appBar: AppBar(title: const Text('Planned workouts done')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Planned workouts done'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

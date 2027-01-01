@@ -4,7 +4,7 @@ import '../data/json_store.dart';
 import 'activity.dart';
 
 /// Saves the setup, the started workout and each finished one on their own.
-/// There is deliberately no way to remove a finished one.
+/// A finished one is removed only to undo Finish right away.
 class ActivityRepository {
   const ActivityRepository(this._store);
 
@@ -54,6 +54,8 @@ class ActivityRepository {
 
   Future<void> saveLog(ActivityLog log) =>
       _store.write('$_logs${log.id}', {'version': _version, ...log.toJson()});
+
+  Future<void> removeLog(String id) => _store.remove('$_logs$id');
 }
 
 final activityRepositoryProvider =

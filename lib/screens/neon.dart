@@ -75,6 +75,29 @@ class NeonCard extends StatelessWidget {
   }
 }
 
+/// One line that leads to adding something, in place of an empty list.
+class AddLine extends StatelessWidget {
+  const AddLine(this.text, {super.key, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => NeonCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Icon(Icons.add, color: context.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+            ),
+          ],
+        ),
+      );
+}
+
 /// A glowing progress bar. It moves briefly when the value changes.
 class GlowBar extends StatelessWidget {
   const GlowBar({
@@ -82,7 +105,7 @@ class GlowBar extends StatelessWidget {
     required this.value,
     required this.label,
     this.height = 12,
-    this.color = AppColors.violet,
+    this.color,
   });
 
   /// From 0 to 1.
@@ -91,10 +114,13 @@ class GlowBar extends StatelessWidget {
   /// For screen readers.
   final String label;
   final double height;
-  final Color color;
+
+  /// The accent of the section, unless given.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? context.accent;
     final radius = BorderRadius.circular(height / 2);
     final goal = value.clamp(0.0, 1.0);
     return Semantics(
@@ -197,6 +223,31 @@ class Stat extends StatelessWidget {
   }
 }
 
+/// Says what is wrong, with an icon, so that it never depends on a colour.
+class ProblemText extends StatelessWidget {
+  const ProblemText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.error_outline, size: 20, color: AppColors.text),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
 
@@ -208,6 +259,16 @@ class SectionTitle extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 6),
         child: Row(
           children: [
+            Container(
+              width: 4,
+              height: 18,
+              margin: const EdgeInsetsDirectional.only(end: 10),
+              decoration: BoxDecoration(
+                color: context.accent,
+                borderRadius: BorderRadius.circular(2),
+                boxShadow: neonGlow(context.accent),
+              ),
+            ),
             Expanded(
               child: Semantics(
                 header: true,

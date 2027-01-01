@@ -4,18 +4,21 @@ import 'package:material_ui/material_ui.dart';
 import '../forge/forge_controller.dart';
 import '../forge/forge_data.dart';
 import '../forge/workout_loop.dart';
+import '../theme/app_theme.dart';
+import 'back.dart';
 import 'forge_widgets.dart';
 import 'home_shell.dart';
+import 'neon.dart';
 import 'medicine_screen.dart';
 import 'task_actions.dart';
-import 'workout_editor.dart';
 
 Future<void> openLoopEditor(BuildContext context, ForgePlan plan) =>
     Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      sectionRoute<void>(
+        Section.forge,
+        (_) => LoopEditor(plan),
         settings: const RouteSettings(name: formRoute),
-        builder: (_) => LoopEditor(plan),
       ),
     );
 
@@ -121,7 +124,7 @@ class _LoopEditorState extends ConsumerState<LoopEditor> {
         if (_problem case final problem?)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(problem),
+            child: ProblemText(problem),
           ),
         FilledButton(onPressed: _save, child: const Text('Save')),
       ],
@@ -130,7 +133,10 @@ class _LoopEditorState extends ConsumerState<LoopEditor> {
     return DraftGuard(
       changed: _changed,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Your loop')),
+        appBar: AppBar(
+          leading: const AppBackButton(),
+          title: const Text('Your loop'),
+        ),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(

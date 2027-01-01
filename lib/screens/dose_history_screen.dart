@@ -8,6 +8,7 @@ import '../medicine/dose_record.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
 import '../medicine/medicine_data.dart';
+import 'back.dart';
 import 'dose_widgets.dart';
 import 'task_actions.dart';
 
@@ -33,19 +34,29 @@ class DoseHistoryScreen extends ConsumerWidget {
               d,
         ];
 
+    final none = [for (var i = 0; i < days; i++) ...past(today.addDays(1 - i))]
+        .isEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('Medicine history')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Medicine history'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: ListView.builder(
-              itemCount: days + 1,
+              itemCount: none ? 1 : days + 1,
               itemBuilder: (context, i) {
                 if (i == 0) {
-                  return const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    child: Text('Past doses show here. Tap one to correct it.'),
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Text(
+                      none
+                          ? 'No doses yet. They show here once their time has '
+                              'come.'
+                          : 'Tap a dose to correct it.',
+                    ),
                   );
                 }
                 final day = today.addDays(1 - i);

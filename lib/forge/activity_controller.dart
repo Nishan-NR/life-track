@@ -11,7 +11,17 @@ import '../levels/xp_repository.dart';
 import 'activity.dart';
 import 'activity_repository.dart';
 import 'forge_controller.dart';
+import 'lifts.dart';
 import 'session.dart';
+import 'weight.dart';
+
+/// The unit to type an exercise's weights in, or null if it has none.
+WeightUnit? weightChoice(LiftBook book, ExerciseSets exercise) =>
+    book.choiceOf(exercise.name) ??
+    (!book.hasChoice(exercise.name) &&
+            exercise.sets.any((s) => s.weight != null)
+        ? book.unitOf(exercise.name)
+        : null);
 
 final activityProvider =
     AsyncNotifierProvider<ActivityController, ActivityData>(
@@ -49,7 +59,9 @@ class ActivityController extends AsyncNotifier<ActivityData> {
       _changeSetup((setup) => setup.withRest(id, seconds));
 
   /// Also adds it to the workout, if it is started.
-  Future<void> addExercise(String id, String name) => _change((data) async {
+  /// Its weight comes from [lifts].
+  Future<void> addExercise(String id, String name, {LiftBook? lifts}) =>
+      _change((data) async {
         final names = data.setup.exercisesOf(id);
         var setup = data.setup;
         if (!names.any((n) => sameExercise(n, name))) {
@@ -61,7 +73,10 @@ class ActivityController extends AsyncNotifier<ActivityData> {
             session.activity.id == id &&
             !session.exercises.any((e) => sameExercise(e.name, name))) {
           session = session.withExercises(
-            [...session.exercises, data.prefilled(id, name)],
+            [
+              ...session.exercises,
+              data.prefilled(id, name, lifts?.lift(name)?.working),
+            ],
           );
           await _repository.saveSession(session);
         }
@@ -87,21 +102,63 @@ class ActivityController extends AsyncNotifier<ActivityData> {
         return ActivityData(setup: setup, session: session, logs: data.logs);
       });
 
-  /// Does nothing if a workout is already started.
-  Future<void> start(Activity activity) => _change((data) async {
+  /// Does nothing if a workout is already started. The weights come from [lifts].
+  Future<void> start(Activity activity, {LiftBook? lifts}) =>
+      _change((data) async {
         if (data.session != null) return data;
-        final now = _now;
-        final session = ActivitySession(
-          id: ForgeController.newId(),
-          activity: activity,
-          startedAt: now,
-          runningSince: now,
-          exercises: [
-            if (activity.tracking == Tracking.sets)
-              for (final name in data.setup.exercisesOf(activity.id))
-                data.prefilled(activity.id, name),
-          ],
+        final session = _started(data, activity, lifts);
+        await _repository.saveSession(session);
+        return ActivityData(
+          setup: data.setup,
+          session: session,
+          logs: data.logs,
         );
+      });
+
+  ActivitySession _started(
+    ActivityData data,
+    Activity activity,
+    LiftBook? lifts, {
+    bool byTick = false,
+  }) {
+    final now = _now;
+    return ActivitySession(
+      id: ForgeController.newId(),
+      activity: activity,
+      startedAt: now,
+      runningSince: now,
+      byTick: byTick,
+      exercises: [
+        if (activity.tracking == Tracking.sets)
+          for (final name in data.setup.exercisesOf(activity.id))
+            data.prefilled(activity.id, name, lifts?.lift(name)?.working),
+      ],
+    );
+  }
+
+  /// Ticks all sets of an exercise, or unticks them. This starts the workout if
+  /// it isn't yet, and unticking takes that back if nothing else was done.
+  Future<void> tickExercise(
+    Activity activity,
+    String name, {
+    required bool ticked,
+    LiftBook? lifts,
+  }) =>
+      _change((data) async {
+        if (data.session == null && !ticked) return data;
+        final old = data.session ?? _started(data, activity, lifts, byTick: true);
+        if (old.activity.id != activity.id) return data;
+        final now = _now;
+        final next = old.withExercises([
+          for (final e in old.exercises)
+            sameExercise(e.name, name)
+                ? ExerciseSets(e.name, [
+                    for (final s in e.sets)
+                      ticked ? s.ticked(now) : s.withTick(null),
+                  ])
+                : e,
+        ]).withRest(null);
+        final session = next.byTick && next.isUntouched ? null : next;
         await _repository.saveSession(session);
         return ActivityData(
           setup: data.setup,
@@ -116,32 +173,46 @@ class ActivityController extends AsyncNotifier<ActivityData> {
 
   Future<void> skipRest() => _changeSession((s, _) => s.withRest(null));
 
-  /// A set without reps can't stay ticked.
-  Future<void> setReps(int exercise, int set, int? reps) => _changeSession(
+  Future<void> setReps(int exercise, int set, int? reps) => _changeSet(
+        exercise,
+        set,
+        (old) => SetEntry(
+          reps: reps,
+          weight: old.weight,
+          at: old.at,
+          byHand: true,
+        ),
+      );
+
+  Future<void> setWeight(int exercise, int set, Weight? weight) => _changeSet(
+        exercise,
+        set,
+        (old) =>
+            SetEntry(reps: old.reps, weight: weight, at: old.at, byHand: true),
+      );
+
+  Future<void> _changeSet(
+    int exercise,
+    int set,
+    SetEntry Function(SetEntry) change,
+  ) =>
+      _changeSession(
         (s, _) => s.withSets(exercise, (sets) => [
-              for (final (i, old) in sets.indexed)
-                i == set
-                    ? SetEntry(reps: reps, at: reps == null ? null : old.at)
-                    : old,
+              for (final (i, old) in sets.indexed) i == set ? change(old) : old,
             ]),
       );
 
-  /// Ticks or unticks a set. Ticking one starts the rest timer. A set without
-  /// reps can't be ticked.
+  /// Ticks or unticks a set. Ticking one starts the rest timer.
   Future<void> setTick(int exercise, int set, {required bool ticked}) =>
       _changeSession((session, setup) {
         final entry = session.exercises[exercise].sets[set];
-        if ((entry.at != null) == ticked || ticked && entry.reps == null) {
-          return session;
-        }
+        if ((entry.at != null) == ticked) return session;
         final now = _now;
         final rest = setup.restOf(session.activity.id);
         return session
             .withSets(exercise, (sets) => [
                   for (final (i, old) in sets.indexed)
-                    i == set
-                        ? SetEntry(reps: old.reps, at: ticked ? now : null)
-                        : old,
+                    i == set ? old.withTick(ticked ? now : null) : old,
                 ])
             .withRest(
               ticked && rest > 0
@@ -154,13 +225,19 @@ class ActivityController extends AsyncNotifier<ActivityData> {
             );
       });
 
-  /// Adds a set with the same reps as the one before.
+  /// Adds a set with the same reps and weight as the one before.
   Future<void> addSet(int exercise) => _changeSession(
         (s, _) => s.withSets(
           exercise,
           (sets) => sets.length >= ExerciseSets.mostSets
               ? sets
-              : [...sets, SetEntry(reps: sets.lastOrNull?.reps)],
+              : [
+                  ...sets,
+                  SetEntry(
+                    reps: sets.lastOrNull?.reps,
+                    weight: sets.lastOrNull?.weight,
+                  ),
+                ],
         ),
       );
 
@@ -182,8 +259,12 @@ class ActivityController extends AsyncNotifier<ActivityData> {
 
   /// Moves the started workout to the history, for the day it was started.
   /// Returns null and changes nothing if there is none, or if it is one with
-  /// sets and none is done.
-  Future<ActivityLog?> finish({required int seconds, int? jumps}) async {
+  /// sets and none is done. The planned reps come from [lifts].
+  Future<ActivityLog?> finish({
+    required int seconds,
+    int? jumps,
+    LiftBook? lifts,
+  }) async {
     ActivityLog? finished;
     await _change((data) async {
       final session = data.session;
@@ -208,12 +289,9 @@ class ActivityController extends AsyncNotifier<ActivityData> {
         jumps: jumps,
         exercises: [
           for (final e in session.exercises)
-            if (e.done > 0)
-              ExerciseLog(e.name, [
-                for (final s in e.sets)
-                  if (s.at != null) s.reps!,
-              ]),
+            if (e.done > 0) _logOf(e, lifts),
         ],
+        finishedAt: _now,
       );
       // The history first. If the app closes here, build() does the rest.
       await _repository.saveLog(log);
@@ -227,6 +305,39 @@ class ActivityController extends AsyncNotifier<ActivityData> {
     });
     return finished;
   }
+
+  ExerciseLog _logOf(ExerciseSets e, LiftBook? lifts) {
+    final done = [for (final s in e.sets) if (s.at != null) s];
+    return ExerciseLog(
+      e.name,
+      [for (final s in done) s.reps ?? 0],
+      weights: [
+        if (lifts == null || weightChoice(lifts, e) != null)
+          for (final s in done) s.weight,
+      ],
+      plan: lifts?.lift(e.name)?.plan,
+      quick: {
+        for (final (i, s) in done.indexed)
+          if (s.quick) i,
+      },
+    );
+  }
+
+  /// Takes a workout that was just finished out of the history, and goes on with
+  /// it. Its clock is paused. Fails if another one is started.
+  Future<void> undoFinish(ActivitySession session) => _change((data) async {
+        if (!data.logs.any((l) => l.id == session.id)) return data;
+        if (data.session != null) throw StateError('A workout is started');
+        // The history last. If the app closes here, build() finishes it again.
+        final open = session.pausedAt(_now);
+        await _repository.saveSession(open);
+        await _repository.removeLog(session.id);
+        return ActivityData(
+          setup: data.setup,
+          session: open,
+          logs: [for (final l in data.logs) if (l.id != session.id) l],
+        );
+      });
 
   Future<void> _changeSetup(ActivitySetup Function(ActivitySetup) change) =>
       _change((data) async {

@@ -6,13 +6,14 @@ import '../core/today.dart';
 import '../levels/levels_controller.dart';
 import '../levels/week_recap.dart';
 import '../theme/app_theme.dart';
-import 'home_shell.dart';
+import 'back.dart';
 import 'neon.dart';
 import 'skill_tree_screen.dart';
+import 'year_grid.dart';
 
 void openWeek(BuildContext context) => Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => const WeekScreen()),
+      sectionRoute<void>(Section.today, (_) => const WeekScreen()),
     );
 
 /// This week in numbers, and the weeks before it.
@@ -29,18 +30,18 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final progress = ref.watch(levelProgressProvider);
-    final ledger = ref.watch(xpLedgerProvider).value;
+    final xpOn = ref.watch(xpOnProvider);
+    final xp = ref.watch(xpLedgerProvider);
+    final ledger = xp.value;
+    final things = xpOn ? null : ref.watch(dayActivityProvider).value;
     final Widget body;
-    if (progress.hasError) {
-      body = Center(
-        child: LoadProblem(what: 'XP', onRetry: () => reloadXp(ref)),
-      );
-    } else if (ledger == null) {
+    if (xp.hasError) {
+      body = const Center(child: ProgressProblem());
+    } else if (ledger == null || (!xpOn && things == null)) {
       body = const Center(child: CircularProgressIndicator());
     } else {
       final today = ref.watch(todayProvider);
-      final recap = WeekRecap(ledger, _chosen ?? today);
+      final recap = WeekRecap(ledger, _chosen ?? today, things: things);
       final first = WeekRecap.firstWeek(ledger, today);
       void go(int weeks) => setState(() {
             final next = recap.start.addDays(7 * weeks);
@@ -58,35 +59,49 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
           NeonCard(
             glow: AppColors.violet,
             color: AppColors.accentCard,
-            corner: AppColors.playerCard,
+            corner: context.corner,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Stat('${recap.xp}', 'XP', AppColors.violet)),
+                Expanded(
+                  child: Stat(
+                    '${recap.xp}',
+                    xpOn
+                        ? 'XP'
+                        : recap.xp == 1
+                            ? 'Thing done'
+                            : 'Things done',
+                    AppColors.violet,
+                  ),
+                ),
                 Expanded(
                   child: Stat(
                     '${recap.workouts}',
                     recap.workouts == 1 ? 'Workout' : 'Workouts',
-                    AppColors.cyan,
+                    context.accent,
                   ),
                 ),
-                Expanded(
-                  child: Stat(
-                    '${recap.bosses}',
-                    recap.bosses == 1 ? 'Boss beaten' : 'Bosses beaten',
-                    AppColors.green,
+                if (xpOn)
+                  Expanded(
+                    child: Stat(
+                      '${recap.bosses}',
+                      recap.bosses == 1 ? 'Boss beaten' : 'Bosses beaten',
+                      AppColors.green,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
-          const SectionTitle('XP each day'),
-          NeonCard(child: _Bars(recap, today)),
+          SectionTitle(xpOn ? 'XP each day' : 'Things done each day'),
+          NeonCard(child: _Bars(recap, today, xpOn: xpOn)),
         ],
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Weekly recap')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Weekly recap'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -163,12 +178,14 @@ class _Weeks extends StatelessWidget {
   }
 }
 
-/// A bar for each day, with its XP above it. Days still to come have none.
+/// A bar for each day, with its XP or number of finished things above it. Days
+/// still to come have none.
 class _Bars extends StatelessWidget {
-  const _Bars(this.recap, this.today);
+  const _Bars(this.recap, this.today, {required this.xpOn});
 
   final WeekRecap recap;
   final Day today;
+  final bool xpOn;
 
   static const _height = 120.0;
   static const _names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -194,7 +211,7 @@ class _Bars extends StatelessWidget {
     final name = MaterialLocalizations.of(context)
         .formatFullDate(day.toDateTime());
     return Semantics(
-      label: toCome ? '$name, still to come' : '$name, $xp XP',
+      label: toCome ? '$name, still to come' : '$name, ${xpOn ? '$xp XP' : thingsLabel(xp)}',
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -221,7 +238,7 @@ class _Bars extends StatelessWidget {
             child: Text(
               day == today ? 'Today' : _names[day.weekday % 7],
               style: text.bodySmall!.copyWith(
-                color: day == today ? AppColors.cyan : AppColors.quietText,
+                color: day == today ? context.accent : AppColors.quietText,
               ),
             ),
           ),

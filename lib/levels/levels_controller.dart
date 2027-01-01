@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/day.dart';
 import '../core/today.dart';
 import '../data/json_store.dart';
 import '../forge/activity_controller.dart';
 import '../forge/forge_controller.dart';
+import '../forge/pushup_controller.dart';
 import '../medicine/medicine_controller.dart';
 import '../quests/quests.dart';
+import '../skills/skills_controller.dart';
 import '../tasks/tasks_controller.dart';
 import 'level_progress.dart';
 import 'levels.dart';
@@ -16,6 +19,18 @@ import 'streak_log.dart';
 import 'xp.dart';
 import 'xp_config.dart';
 import 'xp_repository.dart';
+
+/// Whether XP, levels, bosses and the built-in courses are shown. Tests override
+/// this.
+final xpOnProvider = Provider((ref) => xpAndBossesOn);
+
+/// What was finished on each day. Without bosses while they are switched off.
+final dayActivityProvider = Provider<AsyncValue<Map<Day, DayActivity>>>((ref) {
+  final xpOn = ref.watch(xpOnProvider);
+  return ref.watch(xpLedgerProvider).whenData(
+        (l) => xpOn ? l.activityByDay : l.activityWithoutBosses,
+      );
+});
 
 /// The levels in use. Tests override this.
 final levelListProvider = Provider<List<Level>>((ref) => levels);
@@ -31,7 +46,9 @@ final xpLedgerProvider = FutureProvider<XpLedger>((ref) async {
     ref.watch(medicineProvider.future),
     ref.watch(forgeProvider.future),
     ref.watch(activityProvider.future),
+    ref.watch(pushupProvider.future),
     ref.watch(savedLevelsProvider.future),
+    ref.watch(skillsProvider.future),
     ref.watch(questsProvider.future),
     ref.watch(streakLogProvider.future),
   ]);

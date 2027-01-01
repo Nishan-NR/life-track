@@ -5,17 +5,19 @@ import '../forge/activity.dart';
 import '../forge/activity_controller.dart';
 import '../forge/forge_controller.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import 'activity_widgets.dart';
 import 'home_shell.dart';
+import 'neon.dart';
 import 'task_actions.dart';
-import 'workout_editor.dart';
 
 Future<void> openActivityEditor(BuildContext context, [Activity? activity]) =>
     Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      sectionRoute<void>(
+        Section.forge,
+        (_) => ActivityEditor(activity),
         settings: const RouteSettings(name: formRoute),
-        builder: (_) => ActivityEditor(activity),
       ),
     );
 
@@ -89,6 +91,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       changed: _changed,
       child: Scaffold(
         appBar: AppBar(
+          leading: const AppBackButton(),
           title: Text(
             widget.activity == null ? 'Add your own workout' : 'Edit workout',
           ),
@@ -127,12 +130,12 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                           padding: const EdgeInsets.all(12),
                           style: IconButton.styleFrom(
                             foregroundColor: _icon == key
-                                ? AppColors.cyan
+                                ? context.accent
                                 : AppColors.quietText,
                             side: BorderSide(
                               width: 2,
                               color: _icon == key
-                                  ? AppColors.cyan
+                                  ? context.accent
                                   : Colors.transparent,
                             ),
                           ),
@@ -164,7 +167,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   if (_problem case final problem?)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Semantics(liveRegion: true, child: Text(problem)),
+                      child: ProblemText(problem),
                     ),
                   FilledButton(onPressed: _save, child: const Text('Save')),
                 ],

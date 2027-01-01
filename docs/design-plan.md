@@ -1,6 +1,69 @@
-Status: the level system, the new dashboard, the profile page and workouts are built (2026-12-23). The boss button, repeating to-dos, mission days, the weekly recap, daily quests and the level-up screen are built (2026-12-24), and have not been tried on the phone yet. Nishan has tried the app on their phone and asked for clearer missions and no Medicine tab; both were changed the same day. Workouts have not been tried on the phone yet. Focus sessions, the Saturday boss, super mode and Classes are not built, and Nishan is still adding ideas. Source: summary of a voice call, saved 2026-12-23.
+Status: on 2027-01-01 XP, levels and bosses were switched off for now; see the first section. Before that: the level system, the new dashboard, the profile page and workouts are built (2026-12-23). The boss button, repeating to-dos, mission days, the weekly recap, daily quests and the level-up screen are built (2026-12-24), and have not been tried on the phone yet. Nishan has tried the app on their phone and asked for clearer missions and no Medicine tab; both were changed the same day. Workouts have not been tried on the phone yet. Focus sessions, the Saturday boss, super mode and Classes are not built, and Nishan is still adding ideas. Source: summary of a voice call, saved 2026-12-23.
 
 # Life Track design plan
+
+## Usability and section colors on 2027-01-01 (asked for by Nishan)
+
+Not tried on the phone yet. What was found and fixed, and what Nishan still has to decide, is in [ux-review-2027-01-01.md](ux-review-2027-01-01.md). Screenshots with made-up data start with `2027-01-01-neon`.
+
+**Add.** One button on Today for a to-do, a workout, pushups, a skill or a medicine (`lib/screens/add_menu.dart`).
+
+**Exercises.** Each has a checkbox that ticks all its sets, and None, kg or lb for its weight.
+
+**Colors.** Each section has one accent (`Section` in `lib/theme/app_theme.dart`): violet for Today, cyan for Calendar, red for The Forge, green for the Skill Tree, amber for medicine. Nishan asked for the red and the green; Claude picked the others. The accent is used for the chosen tab, titles, main buttons, progress and a soft glow. On Today, each group has the color of its section.
+
+- Red is only the color of The Forge. Something not done is never red, and a problem always has an icon and words. This replaces the earlier rule of no red at all.
+- Text and accents have a contrast of at least 4.5 to 1 on the app's surfaces. `test/theme_test.dart` calculates it.
+- Nothing glows or moves by itself.
+
+## Pushups, weights and a back arrow on 2027-01-01 (asked for by Nishan)
+
+Not tried on the phone yet. Screenshots with made-up data are in `docs/screenshots/`, starting with `2027-01-01-pushups`, `-weights`, `-bests` and `-forge`.
+
+**Pushups.** A daily count that Nishan sets, 20 to start with. They are due every day, apart from the loop, on The Forge and in Today's Workout group.
+
+- The best is the most pushups in one day. Before there is one, the count is the number to beat. Only a higher number is a new best.
+- From the day after a new best, the count is halfway between the old count and the best: 20 and 30 give 25, then 25 and 35 give 30. Halves go up.
+- It goes by the day's final total. Undo and corrections work everything out again.
+- A count chosen by hand always wins, and "Keep 20 a day" keeps the old one. Changed after today's count is reached, it starts tomorrow.
+- A missed day changes nothing, and nothing is said about it.
+- A day with its count reached is one finished thing, however far it was passed. It is not counted as a workout.
+
+**Weights.** An exercise that uses weight has a weight and reps for each set, filled in with the weight for next time.
+
+- The best is the heaviest weight with at least the planned reps in one set. The next weight is then halfway up to it (40 and 50 give 45), on steps of 0.5 kg or 1 lb.
+- Weight training started at any time has no plan, so there the reps of the very first set are a full set, until they are changed.
+- "Keep 40 kg", a weight chosen by hand, and "Don't count this" for typing mistakes are on the page of the exercise, which opens from Bests in The Forge.
+- kg or lb is one choice for the whole app. A weight is saved as it was typed, so switching never changes it.
+- Old notes stay. A number is read from one only if it can mean one thing: "40 kg" is read, "2 x 10 kg" is not.
+- Bests are not saved. They are worked out from the history (`lib/forge/lifts.dart`, `lib/forge/pushups.dart`), so undoing a workout gives the right numbers. They belong to the exercise, so they stay when a workout is edited, copied or deleted. A renamed exercise can keep them.
+
+**Back arrow.** At the top left of every screen that opens on top of another, and on the Calendar, The Forge and Skill Tree tabs (`lib/screens/back.dart`). It does the same as Android's back: from the year to the month, then to the tabs before, and at last to Today. Forms with changes ask "Discard" or "Keep editing". A running workout stays open.
+
+Picked by Claude, not yet confirmed by Nishan: everything in `lib/forge/forge_config.dart` (20 to start, +5 and +10, the steps of 0.5 kg and 1 lb), rounding halves up, and pushups not counting as a workout.
+
+## Changes on 2027-01-01 (asked for by Nishan)
+
+These come before anything older below. Not tried on the phone yet. Screenshots with made-up data are in `docs/screenshots/`, starting with `2027-01-01`; the older ones there still show XP.
+
+**XP, levels, bosses and the built-in courses are switched off "for now".** The one switch is `xpAndBossesOn` in `lib/levels/xp_config.dart`. Set it to `true` and everything described below is back.
+
+- Nothing saved is deleted: XP, beaten bosses and ticked course steps all stay.
+- XP is still saved quietly with each finished item, because that is also how the app knows what was done on which day. It is shown nowhere.
+- The 7-day strip, the recap and the calendars count finished things. Bosses from before are left out.
+- The streak is a plain count of active days, with no bonus or penalty. The line about mission days is hidden, since it was about extra XP.
+- Hidden with XP: the difficulty of a to-do, which only set its XP, and the badges All ticked, Boss beater and High five.
+- The Saturday boss is not in the app.
+
+**Calendar.** It always opens with the month, where earlier days can be seen too. "Year" is now one grid that scrolls sideways and opens at today, from the last 12 months to the end of next year. The profile uses the same one (`ActivityCalendar` in `lib/screens/year_grid.dart`), up to today. The number of finished things is written on each day.
+
+**Dates for a to-do.** In the Calendar, the tapped day is filled in. Below the field are the day and "Every day until…", which can both be changed before adding. The pencil changes the dates of a to-do that is there already.
+
+**Skill Tree.** Only the skills Nishan adds. "Add a skill" now asks for a name and steps, one field each. The question file is still there as "Add from a file instead". A skill can be edited and removed, and editing keeps the ticks. Levels inside a skill come from the question file and have nothing to do with XP.
+
+**Today.** One section with three groups: To-dos (with medicine), Workout, and Skill Tree. Skill Tree shows the next open step of up to 3 skills, and the steps ticked today. An empty group is one line that adds something. Missions are now called to-dos.
+
+Picked by Claude, not yet confirmed by Nishan: hiding the difficulty, 3 skills on Today, and the steps of brightness (0, 1, 2 to 3, 4 to 6, and 7 or more things).
 
 ## Names and ideas added 2026-12-23 (from a call summary, approved by Nishan for the plan)
 
@@ -79,6 +142,16 @@ Level 5: GitHub Pages can only show the website. The API and the database need a
    - Checklist: connecting React to the API with fetch; loading data with useEffect*; letting the website call the API (CORS)*; simple form checks; stopping double bookings*; keeping passwords out of GitHub*; deploying.
    - Learn from: [The Odin Project: Full Stack JavaScript](https://www.theodinproject.com/paths/full-stack-javascript).
 
+### Skills the user adds
+
+Asked for by Nishan and built 2027-01-01. Not tried on the phone yet.
+
+- The user fills in a text file with 5 questions (`assets/skills/my-skill.txt`): skill, topics, challenges, number of levels, links. The questions can also be answered in the app.
+- The app puts topics and challenges into levels by fixed rules in `lib/skills/skill_planner.dart`, with no AI and no internet. The user sees the levels before adding the skill.
+- Everything in a level must be ticked to open the next one. These levels don't need XP and have no boss.
+
+Defaults picked by Claude, not yet confirmed by Nishan: a topic gives 40 XP and a challenge 100 XP, with the same rules as learning steps (`lib/levels/xp_config.dart`). About 4 topics or 2 challenges make a level, at most 10 unless the user asks for up to 20. A level without a challenge gets a simple one. Removing a skill keeps its XP.
+
 ## Look
 
 Dark theme, arcade feel, neon accents, small animations when a task is done.
@@ -87,7 +160,7 @@ Dark theme, arcade feel, neon accents, small animations when a task is done.
 
 Approved by Nishan and built 2026-12-23. Screenshots with made-up data are in `docs/screenshots/`.
 
-1. Top bar: avatar on the left, which opens the profile; on the right a bell with the number of things left today, in a neon accent and not red. Tapping it opens today's list in time order.
+1. Top bar: avatar on the left, which opens the profile; on the right a bell with the number of things left today, in the accent of Today. Tapping it opens today's list in time order.
 2. A one-line "Add a mission" field that always stays in reach, then a one-line "Reminders can't ring yet" warning if there is a problem. The warning opens the medicine page.
 3. Player card: level and title, glowing XP bar, streak, English date and Nepali (Bikram Sambat) date. Works offline with the `nepali_utils` package. At its bottom is the neon boss button. Locked: a lock and what is left, such as "Locked: 3 steps and 80 XP to go". Ready: bright, with "Fight the boss" and one short glow. It only opens the Skill Tree at the boss, where the boss can be marked as beaten once it is open.
 4. Today's workout from The Forge, in one line: its name, number of exercises and Start, or Continue, or a rest day. With no workouts yet, a small "Plan a workout" line.
@@ -125,7 +198,7 @@ Defaults picked by Claude, not yet confirmed by Nishan (the numbers are in `lib/
 - A one-off from an earlier day can be moved to today or dropped.
 - There is one loop at a time, and one open workout at a time.
 
-Not built: workout notifications, sounds, weight tracking and progress charts.
+Not built: workout notifications, sounds and progress charts.
 
 ### Workouts to start at any time
 

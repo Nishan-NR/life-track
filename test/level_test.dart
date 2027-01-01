@@ -56,6 +56,8 @@ void main() {
 
   ProviderContainer openApp([List<Level> list = testLevels]) {
     final c = ProviderContainer(retry: (_, _) => null, overrides: [
+      // These are about the XP that is switched off for now.
+      xpOnProvider.overrideWithValue(true),
       jsonStoreProvider.overrideWithValue(store),
       clockProvider.overrideWithValue(() => wall),
       zoneProvider.overrideWithValue(zone),
@@ -746,7 +748,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Thing');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Edit task'));
+      await tap(tester, find.byTooltip('Edit to-do'));
       await tap(
           tester,
           find.descendant(

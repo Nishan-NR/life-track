@@ -6,12 +6,18 @@ import '../core/today.dart';
 import '../forge/activity_controller.dart';
 import '../forge/day_log.dart';
 import '../forge/forge_controller.dart';
+import '../forge/lift_controller.dart';
+import '../forge/pushup_controller.dart';
 import '../forge/session.dart';
 import '../forge/workout.dart';
+import '../levels/levels_controller.dart';
 import '../theme/app_theme.dart';
+import 'day_screen.dart';
 import 'activity_widgets.dart';
+import 'exercise_checks.dart';
 import 'home_shell.dart';
 import 'neon.dart';
+import 'pushup_widgets.dart';
 import 'session_screen.dart';
 import 'task_actions.dart';
 
@@ -34,7 +40,11 @@ Future<void> startWorkout(
   }
   final started = await saveChange(
     context,
-    ref.read(forgeProvider.notifier).start(planned, short: short),
+    ref.read(forgeProvider.notifier).start(
+          planned,
+          short: short,
+          lifts: ref.read(liftBookProvider),
+        ),
   );
   if (started && context.mounted) await openSession(context);
 }
@@ -81,12 +91,14 @@ class ActionRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.text,
-    this.iconColor = AppColors.cyan,
+    this.iconColor,
     this.action,
   });
 
   final IconData icon;
-  final Color iconColor;
+
+  /// The accent of the section, unless given.
+  final Color? iconColor;
   final String title;
   final String text;
   final Widget? action;
@@ -98,7 +110,7 @@ class ActionRow extends StatelessWidget {
     final below = MediaQuery.textScalerOf(context).scale(10) > 13;
     final row = Row(
       children: [
-        Icon(icon, color: iconColor),
+        Icon(icon, color: iconColor ?? context.accent),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -124,6 +136,67 @@ class ActionRow extends StatelessWidget {
   }
 }
 
+/// The planned workout that is started, with a box for each exercise.
+class OpenWorkoutCard extends StatelessWidget {
+  const OpenWorkoutCard(this.session, {super.key, this.most});
+
+  final WorkoutSession session;
+  final int? most;
+
+  @override
+  Widget build(BuildContext context) => NeonCard(
+        glow: context.accent,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ActionRow(
+              icon: Icons.fitness_center,
+              title: session.workout.name,
+              text: setsLabel(session),
+              action: session.current == null
+                  ? FilledButton(
+                      onPressed: () =>
+                          finishPlanned(Navigator.of(context).context, session),
+                      child: const Text('Finish'),
+                    )
+                  : FilledButton(
+                      onPressed: () => openSession(context),
+                      child: const Text('Continue'),
+                    ),
+            ),
+            PlannedChecks(null, session: session, most: most),
+          ],
+        ),
+      );
+}
+
+/// A workout planned for today, with a box for each exercise and a start
+/// button.
+class PlannedStart extends ConsumerWidget {
+  const PlannedStart(this.planned, {super.key, this.most});
+
+  final PlannedWorkout planned;
+  final int? most;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ActionRow(
+            icon: Icons.fitness_center,
+            title: planned.workout.name,
+            text: planned.workout.size,
+            action: FilledButton(
+              onPressed: () => startWorkout(context, ref, planned),
+              child: const Text('Start'),
+            ),
+          ),
+          PlannedChecks(planned, most: most),
+        ],
+      );
+}
+
 /// The started workout, then the ones still to do today.
 class WorkoutsToDo extends ConsumerWidget {
   const WorkoutsToDo({super.key});
@@ -136,61 +209,57 @@ class WorkoutsToDo extends ConsumerWidget {
     final session = data.session;
     return Column(
       children: [
-        if (session != null)
-          NeonCard(
-            glow: AppColors.cyan,
-            padding: const EdgeInsets.all(12),
-            child: ActionRow(
-              icon: Icons.fitness_center,
-              title: session.workout.name,
-              text: setsLabel(session),
-              action: FilledButton(
-                onPressed: () => openSession(context),
-                child: const Text('Continue'),
-              ),
-            ),
-          ),
+        if (session != null) OpenWorkoutCard(session, most: 4),
         for (final p in data.plannedOn(today, today))
           NeonCard(
             padding: const EdgeInsets.all(12),
-            child: ActionRow(
-              icon: Icons.fitness_center,
-              title: p.workout.name,
-              text: p.workout.size,
-              action: FilledButton(
-                onPressed: () => startWorkout(context, ref, p),
-                child: const Text('Start'),
-              ),
-            ),
+            child: PlannedStart(p, most: 4),
           ),
       ],
     );
   }
 }
 
-/// Today's workouts on the dashboard, kept small so that the missions below
-/// stay in sight.
+/// Today's workouts on the dashboard, kept small.
 class TodayWorkouts extends ConsumerWidget {
   const TodayWorkouts({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
-    final logs = ref.watch(activityProvider).value?.logs ?? const [];
+    final activities = ref.watch(activityProvider);
+    final logs = activities.value?.logs ?? const [];
     return Column(
       children: [
+        if (activities.hasError)
+          LoadProblem(
+            what: 'finished workouts',
+            onRetry: () => ref.invalidate(activityProvider),
+          ),
         const OpenActivityCard(),
         const _TodayPlanned(),
+        if (ref.watch(pushupProvider).hasError)
+          LoadProblem(
+            what: 'pushups',
+            onRetry: () => ref.invalidate(pushupProvider),
+          ),
+        const PushupCard(),
         for (final l in logs)
           if (l.day == today)
             NeonCard(
               color: AppColors.accentCard,
               padding: const EdgeInsets.all(12),
+              onTap: () => openDay(context, today),
+              tapHint: 'see the workouts of today',
               child: ActionRow(
                 icon: Icons.check_circle,
                 iconColor: AppColors.green,
                 title: l.activity.name,
                 text: DoneWorkout.of(l).summary,
+                action: const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.quietText,
+                ),
               ),
             ),
       ],
@@ -232,7 +301,7 @@ class _TodayPlanned extends ConsumerWidget {
       tapHint: 'open The Forge',
       child: Row(
         children: [
-          const Icon(Icons.fitness_center, color: AppColors.cyan),
+          Icon(Icons.fitness_center, color: context.accent),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -253,11 +322,11 @@ class RestCard extends StatelessWidget {
   const RestCard({super.key});
 
   @override
-  Widget build(BuildContext context) => const NeonCard(
+  Widget build(BuildContext context) => NeonCard(
         padding: EdgeInsets.all(12),
         child: ActionRow(
           icon: Icons.nightlight_outlined,
-          iconColor: AppColors.violet,
+          iconColor: context.accent,
           title: 'Rest day',
           text: 'Recovery is part of the work.',
         ),
@@ -278,7 +347,9 @@ class FinishedCard extends ConsumerWidget {
           icon: Icons.check_circle,
           iconColor: AppColors.green,
           title: finished.session.workout.name,
-          text: finished.award.xp == 0
+          text: !ref.watch(xpOnProvider)
+              ? 'Done'
+              : finished.award.xp == 0
               ? 'Done, streak only'
               : 'Done, ${finished.award.xp} XP',
           action: TextButton(

@@ -7,7 +7,12 @@ import 'activity_controller.dart';
 import 'forge_controller.dart';
 import 'health.dart';
 import 'health_controller.dart';
+import 'lift_controller.dart';
+import 'lifts.dart';
+import 'pushup_controller.dart';
+import 'pushups.dart';
 import 'session.dart';
+import 'weight.dart';
 
 /// One finished workout of any kind, ready to show.
 class DoneWorkout {
@@ -26,7 +31,7 @@ class DoneWorkout {
     this.fromHealth = false,
   });
 
-  DoneWorkout.of(ActivityLog log, {int? meters})
+  DoneWorkout.of(ActivityLog log, {int? meters, LiftBook? lifts})
       : this(
           name: log.activity.name,
           icon: log.activity.icon,
@@ -41,12 +46,13 @@ class DoneWorkout {
           jumps: log.jumps,
           meters: meters,
           details: [
-            for (final e in log.exercises) '${e.name}: ${repsLabel(e.reps)}',
+            for (final e in log.exercises)
+              _lifted(log.id, e.name, e.sets, lifts),
           ],
         );
 
   /// One from the loop, or planned for a date.
-  factory DoneWorkout.planned(FinishedWorkout finished) {
+  factory DoneWorkout.planned(FinishedWorkout finished, {LiftBook? lifts}) {
     final session = finished.session;
     final exercises = session.workout.exercises.indexed;
     return DoneWorkout(
@@ -61,11 +67,16 @@ class DoneWorkout {
       sets: session.done,
       reps: [
         for (final (i, e) in exercises)
-          if (!e.timed) session.doneOf(i) * e.amount,
+          if (session.hasWeight(i))
+            for (final s in session.liftsOf(i)) s.reps
+          else if (!e.timed)
+            session.doneOf(i) * e.amount,
       ].fold(0, (sum, reps) => sum + reps),
       details: [
         for (final (i, e) in exercises)
-          if (session.doneOf(i) > 0)
+          if (session.hasWeight(i) && session.doneOf(i) > 0)
+            _lifted(session.id, e.name, session.liftsOf(i), lifts)
+          else if (session.doneOf(i) > 0)
             '${e.name}: ${session.doneOf(i)} x ${e.amount} '
                 '${e.timed ? 's' : 'reps'}',
       ],
@@ -82,6 +93,18 @@ class DoneWorkout {
           meters: run.meters,
           fromHealth: true,
         );
+
+  /// For example "Squat: 40 kg x 10, 50 kg x 8, new best".
+  static String _lifted(
+    String logId,
+    String name,
+    List<LiftSet> sets,
+    LiftBook? lifts,
+  ) =>
+      [
+        '$name: ${liftsLabel(sets, lifts?.unitOf(name) ?? WeightUnit.kg)}',
+        if (lifts?.recordOf(logId, name) != null) 'new best',
+      ].join(', ');
 
   final String name;
   final String icon;
@@ -114,11 +137,24 @@ class DoneWorkout {
 
 /// What was done on one day.
 class DayLog {
-  const DayLog({this.workouts = const [], this.health});
+  const DayLog({
+    this.workouts = const [],
+    this.health,
+    this.pushups = 0,
+    this.pushupsDone = false,
+    this.pushupsLabel = '',
+  });
 
   /// In the order they were started.
   final List<DoneWorkout> workouts;
   final HealthDay? health;
+  final int pushups;
+
+  /// Whether the day's count was reached.
+  final bool pushupsDone;
+
+  /// Such as "12 of 20" or "30, new best".
+  final String pushupsLabel;
 
   int get seconds => workouts.fold(0, (sum, w) => sum + w.seconds);
 }
@@ -137,10 +173,6 @@ String distanceLabel(int meters) => meters < 1000
     ? '$meters m'
     : '${(meters / 1000).toStringAsFixed(1)} km';
 
-/// For example "10, 10, 8 reps".
-String repsLabel(List<int> reps) =>
-    reps.length == 1 && reps.single == 1 ? '1 rep' : '${reps.join(', ')} reps';
-
 /// All days with something done, put together from every source.
 ///
 /// A run is often recorded twice: with the timer here, and by a watch or
@@ -151,6 +183,8 @@ Map<Day, DayLog> dayLogs({
   required List<ActivityLog> logs,
   required HealthData health,
   required Zone zone,
+  Pushups? pushups,
+  LiftBook? lifts,
 }) {
   final days = <Day, List<DoneWorkout>>{};
   void add(Day day, DoneWorkout done) => days.putIfAbsent(day, () => []).add(done);
@@ -184,20 +218,28 @@ Map<Day, DayLog> dayLogs({
   }
 
   for (final p in planned) {
-    add(p.day, DoneWorkout.planned(p));
+    add(p.day, DoneWorkout.planned(p, lifts: lifts));
   }
   for (final l in logs) {
-    add(l.day, DoneWorkout.of(l, meters: meters[l.id]));
+    add(l.day, DoneWorkout.of(l, meters: meters[l.id], lifts: lifts));
   }
   for (final run in kept) {
     add(Day.of(zone.wall(run.startedAt)), DoneWorkout.fromRun(run));
   }
   return {
-    for (final day in {...days.keys, ...health.days.keys})
+    for (final day in {
+      ...days.keys,
+      ...health.days.keys,
+      for (final d in pushups?.days.entries ?? <MapEntry<Day, PushupDay>>[])
+        if (d.value.total > 0) d.key,
+    })
       day: DayLog(
         workouts: (days[day] ?? [])
           ..sort((a, b) => a.startedAt.compareTo(b.startedAt)),
         health: health.days[day],
+        pushups: pushups?.totalOn(day) ?? 0,
+        pushupsDone: pushups?.days[day]?.done ?? false,
+        pushupsLabel: pushups?.labelOf(day) ?? '',
       ),
   };
 }
@@ -219,5 +261,7 @@ final dayLogsProvider = Provider<Map<Day, DayLog>>(
     logs: ref.watch(activityProvider).value?.logs ?? const [],
     health: ref.watch(healthProvider).value ?? const HealthData(),
     zone: ref.watch(zoneProvider),
+    pushups: ref.watch(pushupProvider).value,
+    lifts: ref.watch(liftBookProvider),
   ),
 );

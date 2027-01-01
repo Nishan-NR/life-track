@@ -30,15 +30,21 @@ class XpLedger {
     this.steps = const [],
     this.bosses = const [],
     this.quests = const [],
+    this.pushups = const [],
     this.days,
   });
 
   final List<XpAward> tasks;
   final List<XpAward> doses;
   final List<XpAward> workouts;
+
+  /// Built-in steps, and the topics and challenges of the user's own skills.
   final List<XpAward> steps;
   final List<XpAward> bosses;
   final List<XpAward> quests;
+
+  /// One for each day whose pushups were reached.
+  final List<XpAward> pushups;
 
   /// Null until mission days have started.
   final MissionDays? days;
@@ -48,7 +54,7 @@ class XpLedger {
 
   /// What makes a day count for the streak. Bosses and mission runs don't.
   Iterable<XpAward> get _daily =>
-      [...tasks, ...doses, ...workouts, ...quests, ...steps];
+      [...tasks, ...doses, ...workouts, ...quests, ...steps, ...pushups];
 
   int get total => _sum(_daily) + _sum(bosses) + _sum(runs);
 
@@ -88,6 +94,30 @@ class XpLedger {
     }
     return days;
   }
+
+  /// What was finished on each day, whether it gave XP or not.
+  Map<Day, DayActivity> get activityByDay {
+    final days = <Day, DayActivity>{};
+    void count(List<XpAward> awards, DayActivity one) {
+      for (final a in awards) {
+        days.update(a.day, (d) => d + one, ifAbsent: () => one);
+      }
+    }
+
+    count(tasks, const DayActivity(tasks: 1));
+    count(doses, const DayActivity(doses: 1));
+    count(workouts, const DayActivity(workouts: 1));
+    count(quests, const DayActivity(quests: 1));
+    count(steps, const DayActivity(steps: 1));
+    count(pushups, const DayActivity(pushups: 1));
+    count(bosses, const DayActivity(bosses: 1));
+    return days;
+  }
+
+  Map<Day, DayActivity> get activityWithoutBosses => {
+        for (final MapEntry(:key, :value) in activityByDay.entries)
+          if (value.total > value.bosses) key: value.withoutBosses,
+      };
 
   /// The bonus in percent for work done on [day], which itself counts. It is a
   /// little lower right after days that were left.
@@ -151,4 +181,62 @@ class XpLedger {
 
   static int _sum(Iterable<XpAward> awards) =>
       awards.fold(0, (sum, a) => sum + a.xp);
+}
+
+/// How many things were finished on one day.
+class DayActivity {
+  const DayActivity({
+    this.tasks = 0,
+    this.doses = 0,
+    this.workouts = 0,
+    this.quests = 0,
+    this.steps = 0,
+    this.pushups = 0,
+    this.bosses = 0,
+  });
+
+  final int tasks;
+  final int doses;
+  final int workouts;
+  final int quests;
+  final int steps;
+
+  /// 1 if the day's count was reached, however far it was passed.
+  final int pushups;
+  final int bosses;
+
+  int get total => tasks + doses + workouts + quests + steps + pushups + bosses;
+
+  DayActivity get withoutBosses => DayActivity(
+        tasks: tasks,
+        doses: doses,
+        workouts: workouts,
+        quests: quests,
+        steps: steps,
+        pushups: pushups,
+      );
+
+  DayActivity operator +(DayActivity other) => DayActivity(
+        tasks: tasks + other.tasks,
+        doses: doses + other.doses,
+        workouts: workouts + other.workouts,
+        quests: quests + other.quests,
+        steps: steps + other.steps,
+        pushups: pushups + other.pushups,
+        bosses: bosses + other.bosses,
+      );
+
+  /// Such as "2 to-dos, 1 workout".
+  String get summary => [
+        for (final (count, one, many) in [
+          (tasks, 'to-do', 'to-dos'),
+          (doses, 'dose', 'doses'),
+          (workouts, 'workout', 'workouts'),
+          (quests, 'quest', 'quests'),
+          (steps, 'learning step', 'learning steps'),
+          (pushups, 'pushup goal', 'pushup goals'),
+          (bosses, 'boss', 'bosses'),
+        ])
+          if (count > 0) '$count ${count == 1 ? one : many}',
+      ].join(', ');
 }

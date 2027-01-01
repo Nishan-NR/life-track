@@ -6,11 +6,14 @@ import '../forge/activity.dart';
 import '../forge/activity_repository.dart';
 import '../forge/forge_data.dart';
 import '../forge/forge_repository.dart';
+import '../forge/pushup_controller.dart';
+import '../forge/pushups.dart';
 import '../medicine/dose_record.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_data.dart';
 import '../medicine/medicine_repository.dart';
 import '../quests/quests.dart';
+import '../skills/skill_repository.dart';
 import '../tasks/task.dart';
 import '../tasks/task_book.dart';
 import '../tasks/task_repository.dart';
@@ -59,6 +62,7 @@ class XpRepository {
     final forge = await read(ForgeRepository(_store).load, const ForgeData());
     final activities =
         await read(ActivityRepository(_store).load, const ActivityData());
+    final pushups = await read(PushupRepository(_store).load, Pushups());
     final log = await read(() => StreakLog.load(_store), null);
     final taken = await read(() => _taken(medicine), const <Day, int>{});
     return XpLedger(
@@ -69,6 +73,7 @@ class XpRepository {
         for (final l in activities.logs) l.award,
       ],
       quests: await read(_quests, const []),
+      pushups: [for (final d in pushups.days.values) ?d.award],
       steps: await read(_steps, const []),
       bosses: await read(_bosses, const []),
       days: log == null
@@ -90,6 +95,7 @@ class XpRepository {
   Future<List<XpAward>> _steps() async => [
         for (final level in (await SavedLevels.load(_store)).stepAwards.values)
           ...level.values,
+        ...(await SavedSkills.load(_store)).awards,
       ];
 
   Future<List<XpAward>> _bosses() async =>

@@ -26,15 +26,28 @@ abstract final class AppColors {
 
   // Neon. Each colour has one meaning.
 
-  /// What you can do: buttons, links and the next mission.
+  /// The Calendar, and links in messages.
   static const cyan = Color(0xFF54E6F2);
   static const onCyan = Color(0xFF05262B);
 
-  /// XP and the Skill Tree.
+  /// Today, the profile and the recap.
   static const violet = Color(0xFFBBA2FF);
   static const onViolet = Color(0xFF1F1147);
 
-  /// Done.
+  /// The Forge. It is only decoration: nothing unfinished is ever red, and a real
+  /// problem has an icon and says what is wrong.
+  static const red = Color(0xFFFF5566);
+  static const onRed = Color(0xFF2B0308);
+
+  /// The Skill Tree.
+  static const neonGreen = Color(0xFF5CFF7A);
+  static const onNeonGreen = Color(0xFF04290F);
+
+  /// Medicine and reminders.
+  static const amber = Color(0xFFFFC05C);
+  static const onAmber = Color(0xFF2E1D00);
+
+  /// Done, and the days ahead in the year calendar.
   static const green = Color(0xFF72F0A8);
   static const onGreen = Color(0xFF04291A);
 
@@ -56,6 +69,64 @@ abstract final class AppColors {
   /// Behind selected items, quieter buttons and notices.
   static const accentQuiet = Color(0xFF26324A);
   static const onAccentCard = Color(0xFFE3EBFA);
+}
+
+/// The parts of the app. Each has one accent, for its chosen tab, titles, main
+/// buttons, progress and glow.
+enum Section {
+  today(AppColors.violet, AppColors.onViolet),
+  calendar(AppColors.cyan, AppColors.onCyan),
+  forge(AppColors.red, AppColors.onRed),
+  skills(AppColors.neonGreen, AppColors.onNeonGreen),
+  medicine(AppColors.amber, AppColors.onAmber);
+
+  const Section(this.accent, this.onAccent);
+
+  final Color accent;
+  final Color onAccent;
+
+  /// The brighter corner of the card on top of a page.
+  Color get corner => Color.lerp(AppColors.card, accent, 0.15)!;
+
+  /// Behind chosen items.
+  Color get chosen => Color.lerp(AppColors.card, accent, 0.2)!;
+
+  ThemeData get theme => _sectionThemes[this]!;
+}
+
+final _sectionThemes = {for (final s in Section.values) s: _themeOf(s)};
+
+/// Gives everything below it the accent of a [section].
+class SectionTheme extends StatelessWidget {
+  const SectionTheme(this.section, {super.key, required this.child});
+
+  final Section section;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: section.theme, child: child);
+}
+
+/// A page in the accent of its [section].
+MaterialPageRoute<T> sectionRoute<T>(
+  Section section,
+  WidgetBuilder builder, {
+  RouteSettings? settings,
+}) =>
+    MaterialPageRoute<T>(
+      settings: settings,
+      builder: (_) =>
+          SectionTheme(section, child: Builder(builder: builder)),
+    );
+
+extension SectionAccent on BuildContext {
+  /// The accent of the section this is in.
+  Color get accent => Theme.of(this).colorScheme.primary;
+  Color get onAccent => Theme.of(this).colorScheme.onPrimary;
+
+  /// See [Section.corner].
+  Color get corner => Color.lerp(AppColors.card, accent, 0.15)!;
 }
 
 /// A soft neon light around a card or a bar.
@@ -82,6 +153,27 @@ Color xpColor(int xp) =>
 /// Text on top of [xpColor].
 Color onXpColor(int xp) => xpGlow(xp) > 0.5 ? AppColors.onViolet : AppColors.text;
 
+/// How strongly a day with [count] finished things glows, in five clear steps.
+/// Every day that was lived is at least a dim purple.
+double activityGlow(int count) => switch (count) {
+      <= 0 => 0.2,
+      1 => 0.4,
+      <= 3 => 0.72,
+      <= 6 => 0.86,
+      _ => 1,
+    };
+
+/// A day up to today in the year calendar.
+Color livedColor(int count) =>
+    Color.lerp(AppColors.background, AppColors.violet, activityGlow(count))!;
+
+/// Text on top of [livedColor].
+Color onLivedColor(int count) =>
+    activityGlow(count) > 0.5 ? AppColors.onViolet : AppColors.text;
+
+/// A day after today in the year calendar.
+final aheadColor = Color.lerp(AppColors.background, AppColors.green, 0.45)!;
+
 const _scheme = ColorScheme(
   brightness: Brightness.dark,
   surface: AppColors.background,
@@ -97,8 +189,8 @@ const _scheme = ColorScheme(
   outline: AppColors.outline,
   outlineVariant: AppColors.divider,
   surfaceTint: Colors.transparent,
-  primary: AppColors.cyan,
-  onPrimary: AppColors.onCyan,
+  primary: AppColors.violet,
+  onPrimary: AppColors.onViolet,
   primaryContainer: AppColors.accentCard,
   onPrimaryContainer: AppColors.onAccentCard,
   secondary: AppColors.violet,
@@ -109,9 +201,9 @@ const _scheme = ColorScheme(
   onTertiary: AppColors.onGreen,
   tertiaryContainer: AppColors.accentQuiet,
   onTertiaryContainer: AppColors.onAccentCard,
-  // Nothing in this app is styled as an error, so there is no red.
-  error: AppColors.cyan,
-  onError: AppColors.onCyan,
+  // Not red, which is The Forge. Problems have an icon and words.
+  error: AppColors.text,
+  onError: AppColors.background,
   errorContainer: AppColors.accentQuiet,
   onErrorContainer: AppColors.onAccentCard,
   inverseSurface: AppColors.raised,
@@ -119,8 +211,28 @@ const _scheme = ColorScheme(
   inversePrimary: AppColors.cyan,
 );
 
-final ThemeData appTheme = ThemeData(
-  colorScheme: _scheme,
+/// Outside of any section.
+final ThemeData appTheme = Section.today.theme;
+
+ThemeData _themeOf(Section s) => ThemeData(
+  colorScheme: _scheme.copyWith(
+    primary: s.accent,
+    onPrimary: s.onAccent,
+    secondaryContainer: s.chosen,
+  ),
+  navigationBarTheme: NavigationBarThemeData(
+    iconTheme: WidgetStateProperty.resolveWith(
+      (states) => IconThemeData(
+        color: states.contains(WidgetState.selected)
+            ? s.accent
+            : AppColors.quietText,
+      ),
+    ),
+  ),
+  floatingActionButtonTheme: FloatingActionButtonThemeData(
+    backgroundColor: s.accent,
+    foregroundColor: s.onAccent,
+  ),
   scaffoldBackgroundColor: AppColors.background,
   cardTheme: const CardThemeData(
     color: AppColors.card,
@@ -129,10 +241,17 @@ final ThemeData appTheme = ThemeData(
       borderRadius: BorderRadius.all(Radius.circular(16)),
     ),
   ),
-  appBarTheme: const AppBarTheme(
+  appBarTheme: AppBarTheme(
     backgroundColor: AppColors.background,
+    titleTextStyle: TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w600,
+      color: AppColors.text,
+      shadows: neonGlow(s.accent, strength: 2),
+    ),
+    shape: Border(bottom: BorderSide(color: s.accent.withValues(alpha: 0.4))),
     // Keeps the phone's own bars dark, with light icons.
-    systemOverlayStyle: SystemUiOverlayStyle(
+    systemOverlayStyle: const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarBrightness: Brightness.dark,
       statusBarIconBrightness: Brightness.light,

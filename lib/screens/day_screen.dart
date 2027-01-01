@@ -6,13 +6,16 @@ import '../core/nepali_date.dart';
 import '../core/today.dart';
 import '../forge/day_log.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import 'activity_widgets.dart';
+import 'forge_widgets.dart';
 import 'medicine_screen.dart';
 import 'neon.dart';
+import 'pushup_widgets.dart';
 
 Future<void> openDay(BuildContext context, Day day) => Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => DayScreen(day)),
+      sectionRoute<void>(Section.forge, (_) => DayScreen(day)),
     );
 
 /// The workouts of one day. Opens from "Last 7 days" and from the calendar on
@@ -29,7 +32,10 @@ class DayScreen extends ConsumerWidget {
     final quiet = text.bodyMedium!.copyWith(color: AppColors.quietText);
     final format = MaterialLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Workouts of the day')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Workouts of the day'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -52,7 +58,21 @@ class DayScreen extends ConsumerWidget {
                 ),
                 if (log.health case final health?)
                   NeonCard(child: HealthStats(health)),
-                if (log.workouts.isEmpty)
+                if (log.pushups > 0)
+                  NeonCard(
+                    onTap: () => openPushups(context),
+                    child: ActionRow(
+                      icon: log.pushupsDone
+                          ? Icons.check_circle
+                          : Icons.accessibility_new,
+                      iconColor: log.pushupsDone
+                          ? AppColors.green
+                          : AppColors.quietText,
+                      title: 'Pushups',
+                      text: log.pushupsLabel,
+                    ),
+                  ),
+                if (log.workouts.isEmpty && log.pushups == 0)
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: Text('No workouts on this day.', style: quiet),
@@ -137,7 +157,8 @@ class LastSevenDays extends ConsumerWidget {
     int ago,
     Map<Day, DayLog> days,
   ) {
-    final workouts = days[day]?.workouts ?? const [];
+    final log = days[day] ?? const DayLog();
+    final workouts = log.workouts;
     final quiet = text.bodyMedium!.copyWith(color: AppColors.quietText);
     return MergeSemantics(
       key: ValueKey('day-$day'),
@@ -149,7 +170,7 @@ class LastSevenDays extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                flex: 2,
+                flex: 3,
                 child: Text(
                   switch (ago) {
                     0 => 'Today',
@@ -162,7 +183,7 @@ class LastSevenDays extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 flex: 5,
-                child: workouts.isEmpty
+                child: workouts.isEmpty && log.pushups == 0
                     ? Text('No workout', style: quiet)
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,6 +198,19 @@ class LastSevenDays extends ConsumerWidget {
                                 ),
                                 TextSpan(
                                   text: '  ${w.summary}',
+                                  style: quiet,
+                                ),
+                              ]),
+                            ),
+                          if (log.pushups > 0)
+                            Text.rich(
+                              TextSpan(children: [
+                                TextSpan(
+                                  text: 'Pushups',
+                                  style: text.titleSmall,
+                                ),
+                                TextSpan(
+                                  text: '  ${log.pushupsLabel}',
                                   style: quiet,
                                 ),
                               ]),

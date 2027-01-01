@@ -9,6 +9,7 @@ import '../forge/health_controller.dart';
 import '../theme/app_theme.dart';
 import 'activity_editor.dart';
 import 'activity_screen.dart';
+import 'exercise_checks.dart';
 import 'forge_widgets.dart';
 import 'neon.dart';
 import 'task_actions.dart';
@@ -115,11 +116,11 @@ class _Tile extends StatelessWidget {
           child: NeonCard(
             margin: EdgeInsets.zero,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
-            glow: on ? AppColors.cyan : null,
+            glow: on ? context.accent : null,
             onTap: onTap,
             child: Column(
               children: [
-                Icon(icon, color: AppColors.cyan, size: 30),
+                Icon(icon, color: context.accent, size: 30),
                 const SizedBox(height: 8),
                 // Room for two lines, so that all tiles are as tall.
                 ConstrainedBox(
@@ -152,20 +153,28 @@ class OpenActivityCard extends ConsumerWidget {
     final session = ref.watch(activityProvider).value?.session;
     if (session == null) return const SizedBox.shrink();
     return NeonCard(
-      glow: AppColors.cyan,
+      glow: context.accent,
       padding: const EdgeInsets.all(12),
-      child: ActionRow(
-        icon: activityIcon(session.activity.icon),
-        title: session.activity.name,
-        text: session.activity.tracking == Tracking.sets
-            ? '${session.setsDone} sets done'
-            : session.paused
-                ? 'Paused'
-                : 'Started',
-        action: FilledButton(
-          onPressed: () => openActivity(context, session.activity.id),
-          child: const Text('Continue'),
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ActionRow(
+            icon: activityIcon(session.activity.icon),
+            title: session.activity.name,
+            text: session.activity.tracking == Tracking.sets
+                ? session.setsDone == 1
+                    ? '1 set done'
+                    : '${session.setsDone} sets done'
+                : session.paused
+                    ? 'Paused'
+                    : 'Started',
+            action: FilledButton(
+              onPressed: () => openActivity(context, session.activity.id),
+              child: const Text('Continue'),
+            ),
+          ),
+          ActivityChecks(session),
+        ],
       ),
     );
   }
@@ -324,7 +333,7 @@ class HealthStats extends StatelessWidget {
             child: Stat(
               MaterialLocalizations.of(context).formatDecimal(day.steps),
               stepsLabel,
-              AppColors.cyan,
+              context.accent,
             ),
           ),
           if (day.meters > 0)
@@ -332,7 +341,7 @@ class HealthStats extends StatelessWidget {
               child: Stat(
                 '${(day.meters / 1000).toStringAsFixed(1)} km',
                 'Distance',
-                AppColors.cyan,
+                context.accent,
               ),
             ),
         ],

@@ -139,7 +139,7 @@ class ReminderAlert extends ConsumerWidget {
     if (text == null) return const SizedBox.shrink();
     final problem = health != ReminderHealth.unsupported;
     return NeonCard(
-      glow: problem ? AppColors.cyan : null,
+      glow: problem ? context.accent : null,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       onTap: () => openMedicinePage(context),
       tapHint: 'open Medicine and reminders',
@@ -147,7 +147,7 @@ class ReminderAlert extends ConsumerWidget {
         children: [
           Icon(
             problem ? Icons.notifications_off_outlined : Icons.info_outline,
-            color: problem ? AppColors.cyan : AppColors.quietText,
+            color: problem ? context.accent : AppColors.quietText,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -155,7 +155,7 @@ class ReminderAlert extends ConsumerWidget {
           ),
           if (problem) ...[
             const SizedBox(width: 8),
-            const Pill('Fix', color: AppColors.cyan),
+            Pill('Fix', color: context.accent),
           ],
           const Icon(Icons.chevron_right, color: AppColors.quietText),
         ],

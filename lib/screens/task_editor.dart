@@ -5,6 +5,8 @@ import '../core/today.dart';
 import '../tasks/repeat.dart';
 import '../tasks/task.dart';
 import '../tasks/tasks_controller.dart';
+import 'back.dart';
+import 'neon.dart';
 import 'schedule_picker.dart';
 import 'task_actions.dart';
 
@@ -101,6 +103,8 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
   late var _until = widget.rule?.until;
   late Difficulty _difficulty = widget.task.difficulty;
 
+  String? _problem;
+
   /// Whether to change later days as well.
   bool _later = false;
 
@@ -111,7 +115,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
   }
 
   void _close({bool drop = false}) {
-    if (!drop && _title.text.trim().isEmpty) return;
+    if (!drop && _title.text.trim().isEmpty) {
+      return setState(() => _problem = 'Add a name first.');
+    }
     Navigator.pop(context, (
       drop: drop,
       later: _later,
@@ -144,9 +150,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     final today = ref.watch(todayProvider);
     final rule = widget.rule;
     final days = widget.daysDone;
-    return AlertDialog(
+    return TextGuard([_title], changed: _later || _schedule != (widget.task.day, null) || _difficulty != widget.task.difficulty, child: AlertDialog(
       scrollable: true,
-      title: const Text('Edit task'),
+      title: const Text('Edit to-do'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,7 +179,10 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
           TextField(
             controller: _title,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Task'),
+            decoration: InputDecoration(
+              labelText: 'To-do',
+              error: _problem == null ? null : ProblemText(_problem!),
+            ),
             onSubmitted: (_) => _close(),
           ),
           const SizedBox(height: 16),
@@ -210,6 +219,6 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
         ),
         FilledButton(onPressed: _close, child: const Text('Save')),
       ],
-    );
+    ));
   }
 }

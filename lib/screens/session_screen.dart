@@ -6,16 +6,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/today.dart';
 import '../forge/forge_controller.dart';
+import '../forge/lift_controller.dart';
 import '../forge/session.dart';
+import '../forge/weight.dart';
 import '../levels/xp_config.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
+import 'exercise_checks.dart';
 import 'forge_widgets.dart';
+import 'lift_widgets.dart';
 import 'neon.dart';
 import 'task_actions.dart';
 
 Future<void> openSession(BuildContext context) => Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => const SessionScreen()),
+      sectionRoute<void>(Section.forge, (_) => const SessionScreen()),
     );
 
 /// Asks before a started workout is dropped.
@@ -25,7 +30,8 @@ Future<bool> confirmStop(BuildContext context, {String more = ''}) async =>
       builder: (context) => AlertDialog(
         title: const Text('Stop this workout?'),
         content: Text(
-          "It won't be saved in your history and gives no XP.$more",
+          "It won't be saved in your history"
+          "${xpIsOn(context) ? ' and gives no XP' : ''}.$more",
         ),
         actions: [
           TextButton(
@@ -48,12 +54,13 @@ class SessionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(forgeProvider).value?.session;
-    if (session == null) return const Scaffold();
+    if (session == null) return Scaffold(appBar: AppBar(leading: const AppBackButton()));
     final controller = ref.read(forgeProvider.notifier);
     final current = session.current;
     final timer = session.timer;
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: Text(session.workout.name),
         actions: [
           PopupMenuButton<void Function()>(
@@ -153,18 +160,10 @@ class SessionScreen extends ConsumerWidget {
     WorkoutSession session,
   ) async {
     if (session.done == 0) return _stop(context, ref);
-    final controller = ref.read(forgeProvider.notifier);
-    await saveForXp(
-      context,
-      controller.finish().then((f) => f?.award),
-      note: (award) async => award.xp == 0
-          ? 'Done! $workoutsWithXpPerDay workouts a day give XP. This still '
-              'counts for your streak.'
-          : 'Workout done! +${award.xp} XP',
-      undo: () => controller.undoFinish(session.id),
-    );
-    if (context.mounted && ref.read(forgeProvider).value?.session == null) {
-      Navigator.pop(context);
+    final navigator = Navigator.of(context);
+    if (await finishPlanned(navigator.context, session) &&
+        context.mounted) {
+      navigator.pop();
     }
   }
 
@@ -180,6 +179,26 @@ class SessionScreen extends ConsumerWidget {
   }
 }
 
+/// Finishes the planned workout, and then shows its new bests. Returns whether it
+/// was finished. [page] must outlive the card that was tapped.
+Future<bool> finishPlanned(BuildContext page, WorkoutSession session) async {
+  final container = ProviderScope.containerOf(page, listen: false);
+  final controller = container.read(forgeProvider.notifier);
+  await saveForXp(
+    page,
+    controller.finish().then((f) => f?.award),
+    plain: () async => 'Workout done!',
+    note: (award) async => award.xp == 0
+        ? 'Done! $workoutsWithXpPerDay workouts a day give XP. This still '
+            'counts for your streak.'
+        : 'Workout done! +${award.xp} XP',
+    undo: () => controller.undoFinish(session.id),
+  );
+  if (container.read(forgeProvider).value?.session != null) return false;
+  if (page.mounted) await showNewBests(page, session.id);
+  return true;
+}
+
 class _ExerciseCard extends ConsumerWidget {
   const _ExerciseCard(this.session, this.index, {required this.isCurrent});
 
@@ -189,41 +208,51 @@ class _ExerciseCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
     final exercise = session.workout.exercises[index];
     final sets = session.setsOf(index);
-    final done = !session.ticks[index].take(sets).contains(null);
+    final done = session.isDone(index);
     final controller = ref.read(forgeProvider.notifier);
+    final unit = ref.watch(liftBookProvider).unitOf(exercise.name);
     return NeonCard(
-      glow: isCurrent ? AppColors.cyan : null,
+      glow: isCurrent ? context.accent : null,
       color: done ? AppColors.accentCard : AppColors.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                exercise.name,
-                style: isCurrent ? text.titleLarge : text.titleMedium,
-              ),
-              if (isCurrent)
-                const Pill(
-                  'Now',
-                  color: AppColors.cyan,
-                  icon: Icons.arrow_forward,
+          ExerciseCheck(
+            name: exercise.name,
+            text: exercise.summary,
+            done: done,
+            partly: session.doneOf(index) > 0,
+            large: isCurrent,
+            onTap: () => _changeThen(
+              context,
+              controller.tickExercise(index, ticked: !done, keepOpen: true),
+            ),
+          ),
+          if (!exercise.timed)
+            WeightPicker(
+              value: session.hasWeight(index) ? unit : null,
+              onChanged: (chosen) => saveChange(context, _setUnit(ref, chosen)),
+            ),
+          if (session.hasWeight(index)) ...[
+            LiftLine(exercise.name),
+            for (var j = 0; j < sets; j++)
+              SetRow(
+                key: ValueKey(j),
+                number: j + 1,
+                reps: session.typed[index][j].reps,
+                weight: session.typed[index][j].weight,
+                unit: unit,
+                done: session.ticks[index][j] != null,
+                onReps: (reps) => controller.setReps(index, j, reps),
+                onWeight: (weight) => controller.setWeight(index, j, weight),
+                onTick: (on) => _changeThen(
+                  context,
+                  controller.setTick(index, j, ticked: on),
                 ),
-              if (done)
-                const Pill('Done', color: AppColors.green, icon: Icons.check),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            exercise.summary,
-            style: text.bodyMedium!.copyWith(color: AppColors.quietText),
-          ),
+              ),
+          ] else ...[
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -233,13 +262,14 @@ class _ExerciseCard extends ConsumerWidget {
                 FilterChip(
                   label: Text('Set ${j + 1}'),
                   selected: session.ticks[index][j] != null,
-                  onSelected: (on) => saveChange(
+                  onSelected: (on) => _changeThen(
                     context,
                     controller.setTick(index, j, ticked: on),
                   ),
                 ),
             ],
           ),
+          ],
           if (isCurrent && exercise.timed) ...[
             const SizedBox(height: 4),
             TextButton.icon(
@@ -251,6 +281,32 @@ class _ExerciseCard extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+
+  /// Saves a tick. If that was the last one, offers to finish.
+  Future<void> _changeThen(BuildContext context, Future<void> change) async {
+    final navigator = Navigator.of(context);
+    if (!await saveChange(context, change) || !navigator.mounted) return;
+    final now = ProviderScope.containerOf(navigator.context, listen: false)
+        .read(forgeProvider)
+        .value
+        ?.session;
+    // Not when one is unticked.
+    if (now == null || now.done <= session.done) return;
+    if (await offerFinish(navigator.context)) navigator.pop();
+  }
+
+  /// For this exercise everywhere, and for this workout.
+  Future<void> _setUnit(WidgetRef ref, WeightUnit? unit) async {
+    final exercise = session.workout.exercises[index];
+    final book = ref.read(liftBookProvider);
+    final forge = ref.read(forgeProvider.notifier);
+    await ref.read(liftSetupProvider.notifier).setUnit(exercise.name, unit);
+    await forge.setWeighted(
+      index,
+      unit != null,
+      weight: book.lift(exercise.name)?.working ?? exercise.noteWeight,
     );
   }
 }
@@ -313,7 +369,7 @@ class _TimerCardState extends ConsumerState<TimerCard> {
     }
     final clock = '${_left ~/ 60}:${'${_left % 60}'.padLeft(2, '0')}';
     return NeonCard(
-      glow: AppColors.violet,
+      glow: context.accent,
       child: Column(
         children: [
           Wrap(

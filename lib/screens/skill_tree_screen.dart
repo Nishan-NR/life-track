@@ -12,6 +12,7 @@ import '../levels/xp.dart';
 import '../levels/xp_config.dart' show challengeXp, stepXp;
 import '../medicine/medicine_controller.dart';
 import '../quests/quests.dart';
+import '../skills/skills_controller.dart';
 import '../tasks/tasks_controller.dart';
 import '../theme/app_theme.dart';
 import 'boss.dart';
@@ -19,6 +20,9 @@ import 'dashboard_cards.dart';
 import 'home_shell.dart';
 import 'level_up_screen.dart';
 import 'neon.dart';
+import 'skill_editor.dart';
+import 'skill_import_screen.dart';
+import 'skill_widgets.dart';
 import 'task_actions.dart';
 
 /// Opens a link in the browser. Returns false if it can't. Tests override this.
@@ -35,17 +39,103 @@ void reloadXp(WidgetRef ref) {
   ref.invalidate(questsProvider);
   ref.invalidate(streakLogProvider);
   ref.invalidate(savedLevelsProvider);
+  ref.invalidate(skillsProvider);
   ref.invalidate(xpLedgerProvider);
 }
 
-class SkillTreeScreen extends ConsumerStatefulWidget {
+/// Shown where XP or progress can't be opened.
+class ProgressProblem extends ConsumerWidget {
+  const ProgressProblem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => LoadProblem(
+        what: ref.watch(xpOnProvider) ? 'XP' : 'progress',
+        onRetry: () => reloadXp(ref),
+      );
+}
+
+/// The skills the user added. With XP switched on, also the built-in courses
+/// with their levels and bosses.
+class SkillTreeScreen extends ConsumerWidget {
   const SkillTreeScreen({super.key});
 
   @override
-  ConsumerState<SkillTreeScreen> createState() => _SkillTreeScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(xpOnProvider)) return const _CourseTree();
+    final skills = ref.watch(skillsProvider);
+    if (skills.hasError) {
+      return LoadProblem(
+        what: 'skills',
+        onRetry: () => ref.invalidate(skillsProvider),
+      );
+    }
+    return switch (skills.value?.skills) {
+      null => const Center(child: CircularProgressIndicator()),
+      [] => const _NoSkills(),
+      _ => ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: const [YourSkills()],
+        ),
+    };
+  }
 }
 
-class _SkillTreeScreenState extends ConsumerState<SkillTreeScreen> {
+class _NoSkills extends StatelessWidget {
+  const _NoSkills();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.account_tree_outlined,
+              size: 56,
+              color: context.accent,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'What do you want to learn?',
+              textAlign: TextAlign.center,
+              style: text.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Add a skill and split it into small steps to tick.',
+              textAlign: TextAlign.center,
+              style: text.bodyLarge!.copyWith(color: AppColors.quietText),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Add a skill'),
+              onPressed: () => addSkill(context),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Add from a file'),
+              onPressed: () => addSkillFromFile(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CourseTree extends ConsumerStatefulWidget {
+  const _CourseTree();
+
+  @override
+  ConsumerState<_CourseTree> createState() => _CourseTreeState();
+}
+
+class _CourseTreeState extends ConsumerState<_CourseTree> {
   final _boss = GlobalKey();
 
   void _showBoss() {
@@ -61,7 +151,7 @@ class _SkillTreeScreenState extends ConsumerState<SkillTreeScreen> {
     final progress = ref.watch(levelProgressProvider);
     final ledger = ref.watch(xpLedgerProvider).value;
     if (progress.hasError) {
-      return LoadProblem(what: 'XP', onRetry: () => reloadXp(ref));
+      return const ProgressProblem();
     }
     final now = progress.value;
     if (now == null || ledger == null) {
@@ -78,10 +168,12 @@ class _SkillTreeScreenState extends ConsumerState<SkillTreeScreen> {
         children: [
           _LevelCard(now),
           _Streak(ledger),
+          const YourSkills(),
           if (current != null) ...[
             _BossCard(now, current, key: _boss),
             if (current.steps.isNotEmpty) _Checklist(now, current),
-            if (current.resources.isNotEmpty) _Resources(current.resources),
+            if (current.resources.isNotEmpty)
+              ResourceList(current.resources),
           ],
           if (previous != null)
             ListTile(
@@ -146,7 +238,7 @@ class _LevelCard extends StatelessWidget {
     return NeonCard(
       glow: AppColors.violet,
       color: AppColors.accentCard,
-      corner: AppColors.playerCard,
+      corner: context.corner,
       margin: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,7 +275,7 @@ class _Streak extends ConsumerWidget {
         [
           ledger.isActiveOn(today)
               ? 'Today counts.'
-              : 'One task, dose, workout, quest or learning step adds today. A missed day only pauses it.',
+              : 'One to-do, dose, workout, quest or learning step adds today. A missed day only pauses it.',
           if (ledger.fullBonusOn(today) > bonus)
             bonus > 0
                 ? 'You get $bonus% extra XP today, and more again on your next '
@@ -322,8 +414,9 @@ class _StepTile extends ConsumerWidget {
   }
 }
 
-class _Resources extends ConsumerWidget {
-  const _Resources(this.resources);
+/// Links to learn from. They open in the browser.
+class ResourceList extends ConsumerWidget {
+  const ResourceList(this.resources, {super.key});
 
   final List<Resource> resources;
 

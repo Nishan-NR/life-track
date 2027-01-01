@@ -9,7 +9,9 @@ import '../core/zone.dart';
 import '../levels/xp_repository.dart';
 import 'forge_data.dart';
 import 'forge_repository.dart';
+import 'lifts.dart';
 import 'session.dart';
+import 'weight.dart';
 import 'workout.dart';
 import 'workout_loop.dart';
 
@@ -158,29 +160,79 @@ class ForgeController extends AsyncNotifier<ForgeData> {
         return change._before;
       });
 
-  /// Does nothing if a workout is already started, or if this one is empty.
-  Future<void> start(PlannedWorkout planned, {bool short = false}) =>
+  /// Does nothing if a workout is already started, or if this one is empty. The
+  /// weights come from [lifts].
+  Future<void> start(
+    PlannedWorkout planned, {
+    bool short = false,
+    LiftBook? lifts,
+  }) =>
       _change((data) async {
         if (data.session != null || planned.workout.exercises.isEmpty) {
           return data;
         }
-        // Rest days that have passed are now behind the loop for good.
-        final loop = data.plan.loop, now = loop?.at(_today);
-        var plan = data.plan;
-        if (!identical(loop, now)) {
-          plan = plan.withLoop(now);
-          await _repository.savePlan(plan);
-        }
-        final session = WorkoutSession.start(
-          id: newId(),
-          workout: planned.workout,
-          source: planned.source,
-          startedAt: _now,
-          short: short,
-        );
+        final plan = await _planNow(data);
+        final session = _started(planned, short: short, lifts: lifts);
         await _repository.saveSession(session);
         return ForgeData(plan: plan, session: session, history: data.history);
       });
+
+  /// Rest days that have passed are behind the loop for good once a workout is
+  /// started.
+  Future<ForgePlan> _planNow(ForgeData data) async {
+    final loop = data.plan.loop, now = loop?.at(_today);
+    if (identical(loop, now)) return data.plan;
+    final plan = data.plan.withLoop(now);
+    await _repository.savePlan(plan);
+    return plan;
+  }
+
+  WorkoutSession _started(
+    PlannedWorkout planned, {
+    bool short = false,
+    bool byTick = false,
+    LiftBook? lifts,
+  }) =>
+      WorkoutSession.start(
+        id: newId(),
+        workout: planned.workout,
+        source: planned.source,
+        startedAt: _now,
+        short: short,
+        byTick: byTick,
+        lifts: lifts,
+      );
+
+  /// Ticks all sets of an exercise, or unticks them. With [planned], this starts
+  /// the workout if it isn't yet. Unticking takes that back if nothing else was
+  /// done, unless [keepOpen] is set.
+  Future<void> tickExercise(
+    int exercise, {
+    required bool ticked,
+    PlannedWorkout? planned,
+    LiftBook? lifts,
+    bool keepOpen = false,
+  }) =>
+      _change((data) async {
+        var session = data.session;
+        var plan = data.plan;
+        if (session == null) {
+          if (planned == null || !ticked) return data;
+          plan = await _planNow(data);
+          session = _started(planned, byTick: true, lifts: lifts);
+        } else if (planned != null && !session.isFrom(planned)) {
+          return data;
+        }
+        final next =
+            session.withExercise(exercise, ticked ? _now : null).withTimer(null);
+        final open = !keepOpen && next.byTick && next.isUntouched ? null : next;
+        await _repository.saveSession(open);
+        return ForgeData(plan: plan, session: open, history: data.history);
+      });
+
+  /// Switches the weight of an exercise on or off, for this workout.
+  Future<void> setWeighted(int exercise, bool on, {Weight? weight}) =>
+      _changeSession((s) => s.withWeight(exercise, on, weight));
 
   /// Ticks or unticks a set. Ticking one starts the rest timer, if there is a
   /// rest and something left to do.
@@ -195,6 +247,21 @@ class ForgeController extends AsyncNotifier<ForgeData> {
               : null,
         );
       });
+
+  /// Without [reps], the planned ones count.
+  Future<void> setReps(int exercise, int set, int? reps) =>
+      _changeSession((session) => session.withTyped(
+            exercise,
+            set,
+            (weight: session.typed[exercise][set].weight, reps: reps),
+          ));
+
+  Future<void> setWeight(int exercise, int set, Weight? weight) =>
+      _changeSession((session) => session.withTyped(
+            exercise,
+            set,
+            (weight: weight, reps: session.typed[exercise][set].reps),
+          ));
 
   /// Times one set of an exercise that is measured in seconds.
   Future<void> startSetTimer(int exercise) => _changeSession(
@@ -237,6 +304,7 @@ class ForgeController extends AsyncNotifier<ForgeData> {
         session: session,
         day: day,
         award: ledger.forWorkout(day),
+        finishedAt: session.finishedBefore ?? _now,
       );
       // The history first. If the app closes here, build() does the rest.
       await _repository.saveFinished(done);
@@ -260,12 +328,13 @@ class ForgeController extends AsyncNotifier<ForgeData> {
         if (done == null) return data;
         if (data.session != null) throw StateError('A workout is started');
         final plan = data.plan.unfinished(done.session, done.day);
-        await _repository.saveSession(done.session);
+        final session = done.session.withFinish(done.finishedAt);
+        await _repository.saveSession(session);
         await _repository.savePlan(plan);
         await _repository.removeFinished(id);
         return ForgeData(
           plan: plan,
-          session: done.session,
+          session: session,
           history: [
             for (final h in data.history)
               if (h.session.id != id) h,

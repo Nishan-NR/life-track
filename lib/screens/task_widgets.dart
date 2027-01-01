@@ -6,6 +6,7 @@ import '../core/today.dart';
 import '../tasks/task.dart';
 import '../tasks/task_book.dart';
 import '../tasks/tasks_controller.dart';
+import '../theme/app_theme.dart';
 import 'schedule_picker.dart';
 import 'task_actions.dart';
 import 'task_editor.dart';
@@ -17,14 +18,16 @@ final addMissionFocusProvider = Provider((ref) {
   return focus;
 });
 
-/// One-line task entry. Without a [fixedDay] it adds to today, or to a date
-/// the user picks.
+/// One-line task entry. It adds to today, or to a date the user picks.
+///
+/// With a [fixedDay], it adds to that day and shows the dates below the field,
+/// where they can be changed.
 class QuickAdd extends ConsumerStatefulWidget {
   const QuickAdd({super.key, this.fixedDay, this.forToday = false});
 
   final Day? fixedDay;
 
-  /// Whether this is the field on Today, which "Add a mission" jumps to.
+  /// Whether this is the field on Today, which "Add one" jumps to.
   final bool forToday;
 
   @override
@@ -60,7 +63,8 @@ class _QuickAddState extends ConsumerState<QuickAdd> {
 
   Future<void> _add() async {
     final title = _text.text.trim();
-    if (title.isEmpty || _saving) return;
+    if (title.isEmpty) return _focus.requestFocus();
+    if (_saving) return;
     _saving = true;
     final today = ref.read(todayProvider);
     final schedule = _scheduleFor(today);
@@ -87,62 +91,128 @@ class _QuickAddState extends ConsumerState<QuickAdd> {
     }
   }
 
+  Future<void> _pickDay(Schedule schedule) async {
+    final (day, until) = schedule;
+    final picked = await pickDay(context, ref, initial: day);
+    if (picked == null || !mounted) return;
+    setState(() => _picked =
+        (picked, until == null || until.isBefore(picked) ? null : until));
+  }
+
+  Future<void> _pickUntil(Schedule schedule) async {
+    final (day, until) = schedule;
+    final picked = await pickDay(
+      context,
+      ref,
+      initial: until ?? day,
+      first: day,
+      help: 'Last day, which is included',
+    );
+    if (picked != null && mounted) setState(() => _picked = (day, picked));
+  }
+
+  Widget _dates(Schedule schedule, Day today) {
+    final (day, until) = schedule;
+    String label(Day day) => dayLabel(context, day, today);
+    final color = context.accent;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          ActionChip(
+            avatar: Icon(Icons.event_outlined, color: color),
+            tooltip: until == null ? 'Choose the day' : 'Choose the first day',
+            label: Text(until == null ? label(day) : 'From ${label(day)}'),
+            onPressed: () => _pickDay(schedule),
+          ),
+          if (until == null)
+            ActionChip(
+              avatar: Icon(Icons.repeat, color: color),
+              tooltip: 'Repeat every day until a last day',
+              label: const Text('Every day until…'),
+              onPressed: () => _pickUntil(schedule),
+            )
+          else
+            InputChip(
+              avatar: Icon(Icons.repeat, color: color),
+              tooltip: 'Choose the last day',
+              label: Text('Every day until ${label(until)}'),
+              deleteButtonTooltipMessage: 'Only one day',
+              onPressed: () => _pickUntil(schedule),
+              onDeleted: () => setState(() => _picked = (day, null)),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
     final schedule = _scheduleFor(today);
+    final showsDates = widget.fixedDay != null || _text.text.trim().isNotEmpty;
     // Shown only when it isn't the usual medium task for today.
     final details = [
-      if (schedule != (widget.fixedDay ?? today, null))
+      if (!showsDates && schedule != (today, null))
         'For ${scheduleLabel(context, schedule, today)}',
       if (_difficulty != Difficulty.medium) _difficulty.label,
     ].join(', ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: TextField(
-        controller: _text,
-        focusNode: _focus,
-        textCapitalization: TextCapitalization.sentences,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _add(),
-        decoration: InputDecoration(
-          hintText: widget.forToday ? 'Add a mission' : 'Add a task for this day',
-          helperText: details.isEmpty ? null : details,
-          helperStyle: TextStyle(color: Theme.of(context).colorScheme.primary),
-          border: const OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(16)),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 14,
-          ),
-          suffixIcon: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: 'Choose a date or repeat',
-                icon: const Icon(Icons.event_outlined),
-                onPressed: () async {
-                  final picked = await pickSchedule(context, ref, schedule);
-                  if (picked != null && mounted) {
-                    setState(() => _picked = picked);
-                  }
-                },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _text,
+            focusNode: _focus,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _add(),
+            decoration: InputDecoration(
+              hintText: 'Add a to-do',
+              helperText: details.isEmpty ? null : details,
+              helperStyle: TextStyle(color: Theme.of(context).colorScheme.primary),
+              border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(16)),
               ),
-              DifficultyPicker(
-                iconOnly: true,
-                value: _difficulty,
-                onChanged: (d) => setState(() => _difficulty = d),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
               ),
-              IconButton(
-                tooltip: 'Add task',
-                icon: const Icon(Icons.add_circle),
-                color: Theme.of(context).colorScheme.primary,
-                onPressed: _add,
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!showsDates)
+                    IconButton(
+                      tooltip: 'Choose a date or repeat',
+                      icon: const Icon(Icons.event_outlined),
+                      onPressed: () async {
+                        final picked =
+                            await pickSchedule(context, ref, schedule);
+                        if (picked != null && mounted) {
+                          setState(() => _picked = picked);
+                        }
+                      },
+                    ),
+                  DifficultyPicker(
+                    iconOnly: true,
+                    value: _difficulty,
+                    onChanged: (d) => setState(() => _difficulty = d),
+                  ),
+                  IconButton(
+                    tooltip: 'Add to-do',
+                    icon: const Icon(Icons.add_circle),
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: _add,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+          if (showsDates) _dates(schedule, today),
+        ],
       ),
     );
   }
@@ -178,7 +248,7 @@ class TaskTile extends ConsumerWidget {
           if (task.day == today && !task.isDone)
             FocusStar(task),
           IconButton(
-            tooltip: 'Edit task',
+            tooltip: 'Edit to-do',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => editTask(context, ref, task),
           ),
@@ -208,7 +278,7 @@ class FocusStar extends ConsumerWidget {
     if (!task.highlighted && !tasks.canHighlightOn(task.day)) {
       showNote(
         ScaffoldMessenger.of(context),
-        'You already have $maxHighlights focus tasks today.',
+        'You already have $maxHighlights focus to-dos today.',
       );
       return;
     }

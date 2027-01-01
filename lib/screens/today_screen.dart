@@ -7,9 +7,10 @@ import '../medicine/medicine_controller.dart';
 import '../tasks/task.dart';
 import '../tasks/tasks_controller.dart';
 import '../today/today_plan.dart';
+import '../theme/app_theme.dart';
 import 'dashboard_cards.dart';
 import 'dose_widgets.dart';
-import 'forge_widgets.dart';
+import 'home_shell.dart' show openProfile;
 import 'missions.dart';
 import 'neon.dart';
 import 'quests.dart';
@@ -31,23 +32,44 @@ class TodayScreen extends ConsumerWidget {
         if (ref.watch(tasksProvider).hasValue) const QuickAdd(forToday: true),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            // Room for the Add button.
+            padding: const EdgeInsets.only(bottom: 96),
             children: [
-              if (hasMedicine) const ReminderAlert(),
+              if (hasMedicine)
+                const SectionTheme(Section.medicine, child: ReminderAlert()),
               const PlayerCard(),
-              const TodayWorkouts(),
-              const Missions(),
+              const TodaySection(),
               const DailyQuests(),
               if (earlier.isNotEmpty)
                 _MoveOrDrop(earlier, ref.watch(todayProvider)),
-              const SectionTitle('Last 7 days'),
               const WeekStrip(),
+              const _ProfileLink(),
             ],
           ),
         ),
       ],
     );
   }
+}
+
+/// The way to the profile by name, next to the picture at the top. Medicines
+/// have no button of their own here, as Nishan asked.
+class _ProfileLink extends StatelessWidget {
+  const _ProfileLink();
+
+  @override
+  Widget build(BuildContext context) => NeonCard(
+        margin: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(Icons.person_outline, color: context.accent),
+          title: const Text('Your profile'),
+          subtitle: const Text('Active days, badges, medicines and history'),
+          trailing:
+              const Icon(Icons.chevron_right, color: AppColors.quietText),
+          onTap: () => openProfile(context),
+        ),
+      );
 }
 
 class _MoveOrDrop extends ConsumerWidget {
@@ -73,8 +95,8 @@ class _MoveOrDrop extends ConsumerWidget {
         title: const Text('Move or drop?'),
         subtitle: Text(
           tasks.length == 1
-              ? '1 task from an earlier day'
-              : '${tasks.length} tasks from earlier days',
+              ? '1 to-do from an earlier day'
+              : '${tasks.length} to-dos from earlier days',
         ),
         children: [
           for (final t in tasks)

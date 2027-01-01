@@ -67,6 +67,8 @@ void main() {
   Finder inRow(Day day, String text) => find.descendant(
       of: row(day), matching: find.textContaining(text, findRichText: true));
 
+  final reps = find.widgetWithText(TextField, 'Reps');
+
   Future<void> pass(WidgetTester tester, Duration time) async {
     now = now.add(time);
     await tester.pump(const Duration(milliseconds: 300));
@@ -118,7 +120,7 @@ void main() {
     expect(find.text('1:04:05'), findsOneWidget);
     await tap(tester, find.text('Finish'));
     await tap(tester, find.text('Save workout'));
-    expect(find.text('Workout done! +25 XP'), findsOneWidget);
+    expect(find.text('Workout done!'), findsOneWidget);
     expect((await saved()).logs.single.seconds, 3845);
     await forge(tester);
     expect(inRow(day, '1 h 4 min'), findsOneWidget);
@@ -162,15 +164,13 @@ void main() {
     expect(find.text('Add a name first.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Squat');
     await tap(tester, find.text('Add'));
-    expect(find.text('Not done yet'), findsOneWidget);
+    expect(find.text('Tap when you have done it'), findsOneWidget);
     await tap(tester, find.text('Start'));
 
-    await tap(tester, find.byTooltip('Mark set 1 as done'));
-    expect(find.text('Type how many reps first.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '12');
+    await tester.enterText(reps, '12');
     await tap(tester, find.text('Add set'));
     expect(find.text('12'), findsNWidgets(2), reason: 'copied');
-    await tester.enterText(find.byType(TextField).last, '9');
+    await tester.enterText(reps.last, '9');
     await tester.tap(find.byTooltip('Mark set 1 as done'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -185,7 +185,7 @@ void main() {
     expect(inRow(day, '2 sets, 21 reps'), findsOneWidget);
 
     await tap(tester, tile('weights'));
-    expect(find.text('Last time: 12, 9 reps'), findsOneWidget);
+    expect(find.text('Done today: 12, 9 reps'), findsOneWidget);
     await tap(tester, find.text('Start'));
     expect(find.widgetWithText(TextField, '12'), findsOneWidget);
     expect(find.widgetWithText(TextField, '9'), findsOneWidget);
@@ -217,7 +217,8 @@ void main() {
         ('Calisthenics', 'star', Tracking.sets));
     await tap(tester, tile(own.id));
     expect(find.text('Add exercise'), findsOneWidget);
-    expect(find.text('Rest between sets'), findsOneWidget);
+    expect(find.text('Rest between sets'), findsNothing,
+        reason: 'nothing to rest between yet');
     await tap(tester, find.byTooltip('More'));
     await tap(tester, find.text('Take off the list'));
     expect(tile(own.id), findsNothing);

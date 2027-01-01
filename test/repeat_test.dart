@@ -326,14 +326,13 @@ void main() {
       await tap(tester, dates);
       await tap(tester, find.text('28'));
       await tap(tester, find.text('OK'));
-      await tap(tester, find.byTooltip('Add task'));
+      await tap(tester, find.byTooltip('Add to-do'));
       expect((await saved()).single.day, Day(2026, 12, 28));
       expect((await saved()).repeats, isEmpty);
     });
 
     testWidgets('adds one until a day in the next month', (tester) async {
       await open(tester);
-      await tester.enterText(find.byType(TextField), 'Read');
       await tap(tester, dates);
       await tap(tester, find.text('Every day until…'));
       expect(find.text('Until: pick a day'), findsOneWidget);
@@ -354,7 +353,8 @@ void main() {
       await tap(tester, find.text('OK'));
       expect(find.textContaining('For Today, then every day until'),
           findsOneWidget);
-      await tap(tester, find.byTooltip('Add task'));
+      await tester.enterText(find.byType(TextField), 'Read');
+      await tap(tester, find.byTooltip('Add to-do'));
       final book = await saved();
       expect((book.repeats.single.start, book.repeats.single.until),
           (day, Day(2027, 1, 30)));
@@ -371,7 +371,7 @@ void main() {
       go(day, 23, 59);
       final c = await open(tester);
       await tap(tester, find.text('Read'));
-      expect(find.text('+10 XP'), findsOneWidget);
+      expect(find.text('Done!'), findsOneWidget);
       expect(c.read(todayPlanProvider).left, 0);
       now = now.add(const Duration(minutes: 2));
       await tester.pump(const Duration(seconds: 31));
@@ -383,7 +383,7 @@ void main() {
       await open(tester);
       expect(find.text('Move or drop?'), findsNothing);
       expect(find.text('Read'), findsOneWidget);
-      await tap(tester, find.byTooltip('Edit task'));
+      await tap(tester, find.byTooltip('Edit to-do'));
       expect(find.textContaining('Done on 1 day.'), findsOneWidget);
       expect(
           find.textContaining(RegExp('missed|late|overdue', caseSensitive: false))
@@ -397,8 +397,8 @@ void main() {
           .read(tasksProvider.notifier)
           .add('Read', day, until: day.addDays(5));
       await open(tester);
-      final edit = find.byTooltip('Edit task');
-      final title = find.widgetWithText(TextField, 'Task');
+      final edit = find.byTooltip('Edit to-do');
+      final title = find.widgetWithText(TextField, 'To-do');
       await tap(tester, edit);
       await tester.enterText(title, 'Read more');
       await tap(tester, find.text('Save'));
@@ -433,7 +433,7 @@ void main() {
     testWidgets('a normal task can start to repeat', (tester) async {
       await container().read(tasksProvider.notifier).add('Read', day);
       await open(tester);
-      await tap(tester, find.byTooltip('Edit task'));
+      await tap(tester, find.byTooltip('Edit to-do'));
       await tap(tester, find.widgetWithText(OutlinedButton, 'Today'));
       await tap(tester, find.text('Every day until…'));
       await tap(tester, find.text('31'));
@@ -452,6 +452,7 @@ void main() {
           tester,
           find.descendant(
               of: find.byType(NavigationBar), matching: find.text('Calendar')));
+      await tap(tester, find.text('Month'));
       Finder dot(int d) => find.byKey(ValueKey('dot-2026-12-$d'));
       expect(dot(23), findsOneWidget);
       expect(dot(26), findsOneWidget);
@@ -461,12 +462,11 @@ void main() {
       expect(find.text('Every day').hitTestable(), findsOneWidget);
       // A new one starts on the chosen day.
       await tester.enterText(find.byType(TextField).hitTestable(), 'New');
-      await tap(tester, dates.hitTestable());
-      await tap(tester, find.text('Every day until…'));
-      expect(find.text('From: Fri, Dec 25'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Fri, Dec 25'), findsOneWidget);
+      await tap(tester, find.text('Every day until…').hitTestable());
       await tap(tester, find.text('27').hitTestable().last);
       await tap(tester, find.text('OK'));
-      await tap(tester, find.byTooltip('Add task').hitTestable());
+      await tap(tester, find.byTooltip('Add to-do').hitTestable());
       expect((await saved()).repeats.last.start, Day(2026, 12, 25));
       expect((await saved()).plannedFor(Day(2026, 12, 27)), hasLength(1));
     });
@@ -478,7 +478,7 @@ void main() {
       for (final scale in [1.0, 1.5, 2.0]) {
         await open(tester, size: const Size(320, 3000), textScale: scale);
         expect(tester.takeException(), isNull, reason: 'Today $scale');
-        await tap(tester, find.byTooltip('Edit task'));
+        await tap(tester, find.byTooltip('Edit to-do'));
         await tap(tester, find.text('This and later days'));
         expect(tester.takeException(), isNull, reason: 'edit $scale');
         await tap(tester, find.text('Cancel'));

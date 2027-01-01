@@ -9,10 +9,16 @@ import '../forge/activity.dart';
 import '../forge/activity_controller.dart';
 import '../forge/day_log.dart';
 import '../forge/health_controller.dart';
+import '../forge/lift_controller.dart';
+import '../forge/lifts.dart';
+import '../forge/weight.dart';
 import '../levels/xp_config.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import 'activity_editor.dart';
 import 'activity_widgets.dart';
+import 'exercise_checks.dart';
+import 'lift_widgets.dart';
 import 'neon.dart';
 import 'session_screen.dart';
 import 'task_actions.dart';
@@ -22,7 +28,7 @@ const _longWorkout = Duration(hours: 3);
 
 Future<void> openActivity(BuildContext context, String id) => Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => ActivityScreen(id)),
+      sectionRoute<void>(Section.forge, (_) => ActivityScreen(id)),
     );
 
 /// One workout: a start button, or its clock and sets once it is started.
@@ -52,10 +58,11 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final open = data?.session;
     final session = open?.activity.id == widget.id ? open : null;
     final activity = session?.activity ?? data?.setup.activity(widget.id);
-    if (data == null || activity == null) return const Scaffold();
+    if (data == null || activity == null) return Scaffold(appBar: AppBar(leading: const AppBackButton()));
     final bySets = activity.tracking == Tracking.sets;
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: Text(activity.name),
         actions: [
           if (session != null || !activity.isDefault)
@@ -69,10 +76,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     child: const Text('Stop without saving'),
                   )
                 else ...[
-                  PopupMenuItem(
-                    value: () => openActivityEditor(context, activity),
-                    child: const Text('Change name or icon'),
-                  ),
                   PopupMenuItem(
                     value: () => _remove(activity),
                     child: const Text('Take off the list'),
@@ -111,8 +114,17 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
               padding: const EdgeInsets.only(bottom: 16),
               children: [
                 if (activity.id == Activity.walking.id) const StepsCard(),
-                if (session == null)
-                  _Ready(activity, data)
+                if (session == null) ...[
+                  _Ready(activity, data),
+                  if (!activity.isDefault)
+                    Align(
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Change name or icon'),
+                        onPressed: () => openActivityEditor(context, activity),
+                      ),
+                    ),
+                ]
                 else ...[
                   _Clock(session),
                   if (session.rest case final rest?)
@@ -143,7 +155,9 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                       onPressed: () => _addExercise(activity),
                     ),
                   ),
-                  _RestPicker(activity, data.setup.restOf(activity.id)),
+                  if (data.setup.exercisesOf(activity.id).isNotEmpty ||
+                      session != null)
+                    _RestPicker(activity, data.setup.restOf(activity.id)),
                 ],
               ],
             ),
@@ -155,15 +169,20 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
 
   Future<void> _addExercise(Activity activity) async {
     final taken = ref.read(activityProvider).value?.setup;
-    final name = await showDialog<String>(
+    final book = ref.read(liftBookProvider);
+    final result = await showDialog<(String, WeightUnit?)>(
       context: context,
-      builder: (_) => _NameDialog(taken?.exercisesOf(activity.id) ?? const []),
+      builder: (_) =>
+          _NameDialog(taken?.exercisesOf(activity.id) ?? const [], book),
     );
-    if (name == null || !mounted) return;
-    await saveChange(
-      context,
-      ref.read(activityProvider.notifier).addExercise(activity.id, name),
-    );
+    if (result == null || !mounted) return;
+    final (name, unit) = result;
+    final controller = ref.read(activityProvider.notifier);
+    final lifts = ref.read(liftSetupProvider.notifier);
+    await saveChange(context, () async {
+      if (book.choiceOf(name) != unit) await lifts.setUnit(name, unit);
+      await controller.addExercise(activity.id, name, lifts: book);
+    }());
   }
 
   Future<void> _remove(Activity activity) async {
@@ -189,32 +208,51 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     if (session.activity.tracking == Tracking.sets && session.setsDone == 0) {
       return _stop();
     }
-    // As of the tap, however long the question stays open.
-    final seconds = session.secondsAt(ref.read(clockProvider)());
-    final result = await showDialog<_Result>(
-      context: context,
-      builder: (_) => _FinishDialog(session, seconds),
-    );
-    if (result == null || !mounted) return;
-    final short = session.activity.tracking == Tracking.timer &&
-        result.seconds < shortestWorkoutWithXp;
-    await saveForXp(
-      context,
-      ref
-          .read(activityProvider.notifier)
-          .finish(seconds: result.seconds, jumps: result.jumps)
-          .then((log) => log?.award),
-      note: (award) async => award.xp > 0
-          ? 'Workout done! +${award.xp} XP'
-          : short
-              ? 'Saved! From 1 minute on, a workout also gives XP.'
-              : 'Done! $workoutsWithXpPerDay workouts a day give XP. This '
-                  'still counts for your streak.',
-    );
-    if (mounted && ref.read(activityProvider).value?.session == null) {
-      Navigator.pop(context);
+    final navigator = Navigator.of(context);
+    if (await finishActivity(navigator.context, session) && mounted) {
+      navigator.pop();
     }
   }
+}
+
+/// Shows what will be saved, saves it, and then shows the new bests. Returns
+/// whether it was saved. [page] must outlive the card that was tapped.
+Future<bool> finishActivity(BuildContext page, ActivitySession session) async {
+  final container = ProviderScope.containerOf(page, listen: false);
+  final controller = container.read(activityProvider.notifier);
+  // As of the tap, however long the question stays open.
+  final seconds = session.secondsAt(container.read(clockProvider)());
+  final result = await showDialog<_Result>(
+    context: page,
+    builder: (_) => SectionTheme(
+      Section.forge,
+      child: _FinishDialog(session, seconds),
+    ),
+  );
+  if (result == null || !page.mounted) return false;
+  final short = session.activity.tracking == Tracking.timer &&
+      result.seconds < shortestWorkoutWithXp;
+  await saveForXp(
+    page,
+    controller
+        .finish(
+          seconds: result.seconds,
+          jumps: result.jumps,
+          lifts: container.read(liftBookProvider),
+        )
+        .then((log) => log?.award),
+    plain: () async => 'Workout done!',
+    note: (award) async => award.xp > 0
+        ? 'Workout done! +${award.xp} XP'
+        : short
+            ? 'Saved! From 1 minute on, a workout also gives XP.'
+            : 'Done! $workoutsWithXpPerDay workouts a day give XP. This '
+                'still counts for your streak.',
+    undo: () => controller.undoFinish(session),
+  );
+  if (container.read(activityProvider).value?.session != null) return false;
+  if (page.mounted) await showNewBests(page, session.id);
+  return true;
 }
 
 /// Before starting.
@@ -229,18 +267,27 @@ class _Ready extends ConsumerWidget {
     final last = data.lastOf(activity.id);
     final text = Theme.of(context).textTheme;
     return NeonCard(
-      glow: AppColors.cyan,
+      glow: context.accent,
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(activityIcon(activity.icon), size: 64, color: AppColors.cyan),
+          Icon(activityIcon(activity.icon), size: 64, color: context.accent),
           if (last != null) ...[
             const SizedBox(height: 12),
             Text(
               'Last time: ${DoneWorkout.of(last).summary}',
               textAlign: TextAlign.center,
               style: text.bodyMedium!.copyWith(color: AppColors.quietText),
+            ),
+          ],
+          if (activity.tracking == Tracking.sets) ...[
+            const SizedBox(height: 12),
+            Text(
+              data.setup.exercisesOf(activity.id).isEmpty
+                  ? 'Add your exercises, then tick each one when it is done.'
+                  : 'Tick an exercise when it is done, or start to count sets.',
+              textAlign: TextAlign.center,
             ),
           ],
           const SizedBox(height: 20),
@@ -257,7 +304,9 @@ class _Ready extends ConsumerWidget {
               }
               saveChange(
                 context,
-                ref.read(activityProvider.notifier).start(activity),
+                ref
+                    .read(activityProvider.notifier)
+                    .start(activity, lifts: ref.read(liftBookProvider)),
               );
             },
           ),
@@ -307,7 +356,7 @@ class _ClockState extends ConsumerState<_Clock> {
     final bySets = session.activity.tracking == Tracking.sets;
     final text = Theme.of(context).textTheme;
     return NeonCard(
-      glow: session.paused ? null : AppColors.violet,
+      glow: session.paused ? null : context.accent,
       padding: EdgeInsets.all(bySets ? 12 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,19 +410,80 @@ class _ExerciseTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final last = data.lastReps(activity.id, name);
-    return ListTile(
-      title: Text(name),
-      subtitle: Text(
-        last.isEmpty ? 'Not done yet' : 'Last time: ${repsLabel(last)}',
-      ),
-      trailing: IconButton(
-        tooltip: 'Take $name off the list',
-        icon: const Icon(Icons.close),
-        onPressed: () => _removeExercise(context, ref, activity.id, name),
+    final book = ref.watch(liftBookProvider);
+    final last = data.lastSets(activity.id, name);
+    final today = ref.watch(todayProvider);
+    final doneToday = data.logs.any(
+      (l) =>
+          l.activity.id == activity.id &&
+          l.day == today &&
+          l.exercises.any((e) => sameExercise(e.name, name)),
+    );
+    final unit = book.unitOf(name);
+    return NeonCard(
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: ExerciseCheck(
+              name: name,
+              text: [
+                last.isEmpty
+                    ? 'Tap when you have done it'
+                    : '${doneToday ? 'Done today' : 'Last time'}: '
+                        '${liftsLabel(last, unit)}',
+                if (book.choiceOf(name) != null)
+                  ?liftLabel(book.lift(name), unit),
+              ].join('\n'),
+              done: false,
+              onTap: () =>
+                  _tickHere(context, ref, activity, ExerciseSets(name, const [])),
+            ),
+          ),
+          _ExerciseMenu(activity.id, name),
+        ],
       ),
     );
   }
+}
+
+/// Ticks an exercise, and leaves the screen if that finished the workout.
+Future<void> _tickHere(
+  BuildContext context,
+  WidgetRef ref,
+  Activity activity,
+  ExerciseSets exercise,
+) async {
+  final navigator = Navigator.of(context);
+  if (await tickActivityExercise(context, ref, activity, exercise) &&
+      navigator.mounted) {
+    navigator.pop();
+  }
+}
+
+/// What else can be done with an exercise on the list.
+class _ExerciseMenu extends ConsumerWidget {
+  const _ExerciseMenu(this.activityId, this.name);
+
+  final String activityId;
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      PopupMenuButton<VoidCallback>(
+        tooltip: 'More for $name',
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: () => openLift(context, name),
+            child: const Text('Weight, best and history'),
+          ),
+          PopupMenuItem(
+            value: () => _removeExercise(context, ref, activityId, name),
+            child: const Text('Take off the list'),
+          ),
+        ],
+      );
 }
 
 Future<void> _removeExercise(
@@ -384,6 +494,7 @@ Future<void> _removeExercise(
 ) async {
   final messenger = ScaffoldMessenger.of(context);
   final controller = ref.read(activityProvider.notifier);
+  final lifts = ref.read(liftBookProvider);
   if (!await saveChange(context, controller.removeExercise(activityId, name))) {
     return;
   }
@@ -392,7 +503,7 @@ Future<void> _removeExercise(
     '"$name" is off the list. Its history stays.',
     action: undoAction(
       messenger,
-      () => controller.addExercise(activityId, name),
+      () => controller.addExercise(activityId, name, lifts: lifts),
     ),
   );
 }
@@ -408,37 +519,53 @@ class _SetsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final exercise = session.exercises[index];
     final sets = exercise.sets;
-    final done = sets.isNotEmpty && exercise.done == sets.length;
     final controller = ref.read(activityProvider.notifier);
+    final book = ref.watch(liftBookProvider);
+    final unit = weightChoice(book, exercise);
     return NeonCard(
-      color: done ? AppColors.accentCard : AppColors.card,
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      color: exercise.isDone ? AppColors.accentCard : AppColors.card,
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  exercise.name,
-                  style: Theme.of(context).textTheme.titleMedium,
+                child: ExerciseCheck(
+                  name: exercise.name,
+                  text: '',
+                  done: exercise.isDone,
+                  partly: exercise.done > 0,
+                  onTap: () =>
+                      _tickHere(context, ref, session.activity, exercise),
                 ),
               ),
-              if (exercise.done == 0)
-                IconButton(
-                  tooltip: 'Take ${exercise.name} off the list',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => _removeExercise(
-                    context,
-                    ref,
-                    session.activity.id,
-                    exercise.name,
-                  ),
-                ),
+              _ExerciseMenu(session.activity.id, exercise.name),
             ],
           ),
+          WeightPicker(
+            value: unit,
+            onChanged: (chosen) => saveChange(
+              context,
+              ref
+                  .read(liftSetupProvider.notifier)
+                  .setUnit(exercise.name, chosen),
+            ),
+          ),
+          if (unit != null) LiftLine(exercise.name),
           for (final (i, set) in sets.indexed)
-            _SetRow(index, i, set, key: ValueKey(i)),
+            SetRow(
+              key: ValueKey(i),
+              number: i + 1,
+              reps: set.reps,
+              weight: set.weight,
+              unit: unit,
+              done: set.at != null,
+              onReps: (reps) => controller.setReps(index, i, reps),
+              onWeight: (weight) => controller.setWeight(index, i, weight),
+              onTick: (on) =>
+                  saveChange(context, controller.setTick(index, i, ticked: on)),
+            ),
           Wrap(
             spacing: 8,
             children: [
@@ -455,98 +582,6 @@ class _SetsCard extends ConsumerWidget {
                   child: const Text('Remove last set'),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SetRow extends ConsumerStatefulWidget {
-  const _SetRow(this.exercise, this.index, this.entry, {super.key});
-
-  final int exercise;
-  final int index;
-  final SetEntry entry;
-
-  @override
-  ConsumerState<_SetRow> createState() => _SetRowState();
-}
-
-class _SetRowState extends ConsumerState<_SetRow> {
-  late final _reps =
-      TextEditingController(text: widget.entry.reps?.toString());
-
-  @override
-  void dispose() {
-    _reps.dispose();
-    super.dispose();
-  }
-
-  int? get _typed {
-    final reps = int.tryParse(_reps.text) ?? 0;
-    return reps > 0 ? reps : null;
-  }
-
-  Future<void> _tick() async {
-    final done = widget.entry.at != null;
-    if (!done && _typed == null) {
-      return showNote(
-        ScaffoldMessenger.of(context),
-        'Type how many reps first.',
-      );
-    }
-    FocusScope.of(context).unfocus();
-    await saveChange(
-      context,
-      ref
-          .read(activityProvider.notifier)
-          .setTick(widget.exercise, widget.index, ticked: !done),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final done = widget.entry.at != null;
-    final number = widget.index + 1;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(child: Text('Set $number')),
-          SizedBox(
-            width: MediaQuery.textScalerOf(context).scale(72).clamp(72, 110),
-            child: TextField(
-              controller: _reps,
-              textAlign: TextAlign.center,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(4),
-              ],
-              onChanged: (_) => saveChange(
-                context,
-                ref
-                    .read(activityProvider.notifier)
-                    .setReps(widget.exercise, widget.index, _typed),
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Reps',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: done ? 'Set $number is done' : 'Mark set $number as done',
-            isSelected: done,
-            iconSize: 32,
-            icon: Icon(
-              done ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: done ? AppColors.green : AppColors.outline,
-            ),
-            onPressed: _tick,
           ),
         ],
       ),
@@ -591,9 +626,10 @@ class _RestPicker extends ConsumerWidget {
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog(this.taken);
+  const _NameDialog(this.taken, this.book);
 
   final List<String> taken;
+  final LiftBook book;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
@@ -602,6 +638,13 @@ class _NameDialog extends StatefulWidget {
 class _NameDialogState extends State<_NameDialog> {
   final _name = TextEditingController();
   String? _problem;
+
+  /// Null until something is chosen. Then an exercise from before keeps what it
+  /// had, and a new one has no weight.
+  ({WeightUnit? unit})? _chosen;
+
+  WeightUnit? get _unit =>
+      _chosen == null ? widget.book.choiceOf(_name.text) : _chosen!.unit;
 
   @override
   void dispose() {
@@ -615,20 +658,35 @@ class _NameDialogState extends State<_NameDialog> {
     if (widget.taken.any((n) => sameExercise(n, name))) {
       return setState(() => _problem = 'It is already on the list.');
     }
-    Navigator.pop(context, name);
+    Navigator.pop(context, (name, _unit));
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => TextGuard([_name], child: AlertDialog(
         scrollable: true,
         title: const Text('Add exercise'),
-        content: TextField(
-          controller: _name,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (_) => _save(),
-          decoration:
-              InputDecoration(labelText: 'Exercise', errorText: _problem),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setState(() => _problem = null),
+              onSubmitted: (_) => _save(),
+              decoration: InputDecoration(
+                labelText: 'Exercise',
+                error: _problem == null ? null : ProblemText(_problem!),
+              ),
+            ),
+            const SizedBox(height: 16),
+            WeightPicker(
+              labelAbove: true,
+              value: _unit,
+              onChanged: (unit) => setState(() => _chosen = (unit: unit)),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -637,7 +695,7 @@ class _NameDialogState extends State<_NameDialog> {
           ),
           FilledButton(onPressed: _save, child: const Text('Add')),
         ],
-      );
+      ));
 }
 
 typedef _Result = ({int seconds, int? jumps});
@@ -704,7 +762,10 @@ class _FinishDialogState extends State<_FinishDialog> {
             [
               if (session.activity.tracking == Tracking.sets)
                 sets == 1 ? '1 set' : '$sets sets',
-              durationLabel(widget.seconds),
+              // Exercises can also be ticked afterwards.
+              if (session.activity.tracking != Tracking.sets ||
+                  widget.seconds >= 60)
+                durationLabel(widget.seconds),
             ].join(', '),
           ),
           if (_long) ...[

@@ -8,6 +8,7 @@ import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
 import '../reminders/reminder_platform.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import 'dose_history_screen.dart';
 import 'dose_widgets.dart';
 import 'home_shell.dart';
@@ -16,7 +17,7 @@ import 'task_actions.dart';
 
 Future<void> openMedicinePage(BuildContext context) => Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => const MedicineScreen()),
+      sectionRoute<void>(Section.medicine, (_) => const MedicineScreen()),
     );
 
 /// Everything about medicines and their reminders. The doses themselves are
@@ -26,7 +27,10 @@ class MedicineScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Medicine and reminders')),
+        appBar: AppBar(
+          leading: const AppBackButton(),
+          title: const Text('Medicine and reminders'),
+        ),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -72,7 +76,7 @@ class _MedicineList extends ConsumerWidget {
           const Padding(
             padding: EdgeInsets.all(24),
             child: Text(
-              "Add a medicine to see its doses in today's missions.",
+              "No medicines yet. Once you add one, its doses show on Today.",
               textAlign: TextAlign.center,
             ),
           ),
@@ -91,7 +95,7 @@ class _MedicineList extends ConsumerWidget {
           title: const Text('History'),
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute<void>(builder: (_) => const DoseHistoryScreen()),
+            sectionRoute<void>(Section.medicine, (_) => const DoseHistoryScreen()),
           ),
         ),
         if (phone)

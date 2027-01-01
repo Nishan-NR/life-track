@@ -6,16 +6,20 @@ import '../core/today.dart';
 import '../core/zone.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
+import '../theme/app_theme.dart';
+import 'back.dart';
 import 'home_shell.dart';
+import 'neon.dart';
 import 'medicine_screen.dart';
 import 'task_actions.dart';
 
 Future<void> openMedicineEditor(BuildContext context, [Medicine? medicine]) =>
     Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      sectionRoute<void>(
+        Section.medicine,
+        (_) => MedicineEditor(medicine),
         settings: const RouteSettings(name: formRoute),
-        builder: (_) => MedicineEditor(medicine),
       ),
     );
 
@@ -37,6 +41,9 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
   late final _weekdays = {...?_saved?.weekdays};
   late bool _everyDay = _saved?.isEveryDay ?? true;
   bool _fromTomorrow = true;
+
+  /// Apart from the texts.
+  bool _changed = false;
   bool _saving = false;
   String? _problem;
 
@@ -46,6 +53,11 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
     _note.dispose();
     super.dispose();
   }
+
+  void _change(VoidCallback change) => setState(() {
+        change();
+        _changed = true;
+      });
 
   MedicineDetails get _details => MedicineDetails(
         name: _name.text,
@@ -70,7 +82,7 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
       initialTime: TimeOfDay.now(),
     );
     if (picked == null || !mounted) return;
-    setState(() => _times.add(ClockTime(picked.hour, picked.minute)));
+    _change(() => _times.add(ClockTime(picked.hour, picked.minute)));
   }
 
   Future<void> _save() async {
@@ -110,8 +122,9 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
           child: Text(title, style: text.titleSmall),
         );
 
-    return Scaffold(
+    return TextGuard([_name, _note], changed: _changed, child: Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: Text(widget.medicine == null ? 'Add medicine' : 'Edit medicine'),
       ),
       body: SafeArea(
@@ -148,7 +161,7 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
                       InputChip(
                         label: Text(t.label),
                         deleteButtonTooltipMessage: 'Remove ${t.label}',
-                        onDeleted: () => setState(() => _times.remove(t)),
+                        onDeleted: () => _change(() => _times.remove(t)),
                       ),
                     ActionChip(
                       avatar: const Icon(Icons.add),
@@ -162,7 +175,7 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Every day'),
                   value: _everyDay,
-                  onChanged: (value) => setState(() => _everyDay = value),
+                  onChanged: (value) => _change(() => _everyDay = value),
                 ),
                 if (!_everyDay)
                   Wrap(
@@ -173,7 +186,7 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
                         FilterChip(
                           label: Text(name),
                           selected: _weekdays.contains(i + 1),
-                          onSelected: (on) => setState(
+                          onSelected: (on) => _change(
                             () => on
                                 ? _weekdays.add(i + 1)
                                 : _weekdays.remove(i + 1),
@@ -190,7 +203,7 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
                     ],
                     selected: {_fromTomorrow},
                     onSelectionChanged: (value) =>
-                        setState(() => _fromTomorrow = value.first),
+                        _change(() => _fromTomorrow = value.first),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -205,7 +218,7 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
                 if (_problem case final problem?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(problem),
+                    child: ProblemText(problem),
                   ),
                 FilledButton(onPressed: _save, child: const Text('Save')),
               ],
@@ -213,6 +226,6 @@ class _MedicineEditorState extends ConsumerState<MedicineEditor> {
           ),
         ),
       ),
-    );
+    ));
   }
 }

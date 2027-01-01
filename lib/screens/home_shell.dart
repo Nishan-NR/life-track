@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../tasks/task_book.dart';
 import '../tasks/tasks_controller.dart';
 import '../theme/app_theme.dart';
 import '../today/today_plan.dart';
+import 'add_menu.dart';
 import 'avatar.dart';
+import 'back.dart';
 import 'calendar_screen.dart';
 import 'forge_screen.dart';
 import 'missions.dart';
@@ -15,25 +18,58 @@ import 'today_screen.dart';
 /// The tabs, in order. To add one, add it here and give it a page in
 /// [HomeShell].
 enum HomeTab {
-  today('Today', Icons.bolt_outlined),
-  calendar('Calendar', Icons.calendar_month_outlined),
-  forge('The Forge', Icons.fitness_center),
-  skillTree('Skill Tree', Icons.account_tree_outlined);
+  today('Today', Icons.bolt_outlined, Section.today),
+  calendar('Calendar', Icons.calendar_month_outlined, Section.calendar),
+  forge('The Forge', Icons.fitness_center, Section.forge),
+  skillTree('Skill Tree', Icons.account_tree_outlined, Section.skills);
 
-  const HomeTab(this.label, this.icon);
+  const HomeTab(this.label, this.icon, this.section);
 
   final String label;
   final IconData icon;
+  final Section section;
 }
 
 final homeTabProvider =
     NotifierProvider<HomeTabNotifier, HomeTab>(HomeTabNotifier.new);
 
 class HomeTabNotifier extends Notifier<HomeTab> {
+  /// The tabs to go back to, the last one first to leave. Each tab is in it once
+  /// at most, so going back always ends at Today.
+  final _before = <HomeTab>[];
+
   @override
   HomeTab build() => HomeTab.today;
 
-  void show(HomeTab tab) => state = tab;
+  void show(HomeTab tab) {
+    if (tab == state) return;
+    if (tab == HomeTab.today) {
+      _before.clear();
+    } else {
+      _before.remove(tab);
+      if (state != HomeTab.today) _before.add(state);
+    }
+    state = tab;
+  }
+
+  /// One step back: from the year to the month, or else to the tab before.
+  void back() {
+    if (state == HomeTab.calendar && ref.read(calendarYearProvider)) {
+      return ref.read(calendarYearProvider.notifier).show(false);
+    }
+    state = _before.isEmpty ? HomeTab.today : _before.removeLast();
+  }
+}
+
+/// Whether the Calendar shows the year and not the month.
+final calendarYearProvider =
+    NotifierProvider<CalendarYearNotifier, bool>(CalendarYearNotifier.new);
+
+class CalendarYearNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void show(bool year) => state = year;
 }
 
 /// The route name of a form, which keeps what was typed there.
@@ -57,9 +93,21 @@ class HomeShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(homeTabProvider);
     final tasks = ref.watch(tasksProvider);
+    return PopScope(
+      // Back leaves the app only on Today.
+      canPop: tab == HomeTab.today,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) ref.read(homeTabProvider.notifier).back();
+      },
+      child: SectionTheme(tab.section, child: _scaffold(ref, tab, tasks)),
+    );
+  }
+
+  Widget _scaffold(WidgetRef ref, HomeTab tab, AsyncValue<TaskBook> tasks) {
     return Scaffold(
       appBar: AppBar(
-        leading: tab == HomeTab.today ? const _Avatar() : null,
+        leading:
+            tab == HomeTab.today ? const _Avatar() : const AppBackButton(),
         title: Text(tab.label),
         actions: [
           if (tab == HomeTab.today) const _Bell(),
@@ -74,7 +122,7 @@ class HomeShell extends ConsumerWidget {
               index: tab.index,
               children: [
                 for (final t in HomeTab.values)
-                  switch (t) {
+                  SectionTheme(t.section, child: switch (t) {
                     HomeTab.today => const TodayScreen(),
                     HomeTab.calendar => switch (tasks) {
                         AsyncValue(:final value?) => CalendarScreen(value),
@@ -82,12 +130,15 @@ class HomeShell extends ConsumerWidget {
                       },
                     HomeTab.forge => const ForgeScreen(),
                     HomeTab.skillTree => const SkillTreeScreen(),
-                  },
+                  }),
               ],
             ),
           ),
         ),
       ),
+      floatingActionButton: tab == HomeTab.today && tasks.hasValue
+          ? const AddButton()
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab.index,
         onDestinationSelected: (i) =>
@@ -101,6 +152,11 @@ class HomeShell extends ConsumerWidget {
   }
 }
 
+Future<void> openProfile(BuildContext context) => Navigator.push(
+      context,
+      sectionRoute<void>(Section.today, (_) => const ProfileScreen()),
+    );
+
 class _Avatar extends StatelessWidget {
   const _Avatar();
 
@@ -109,10 +165,7 @@ class _Avatar extends StatelessWidget {
         tooltip: 'Your profile',
         padding: EdgeInsets.zero,
         icon: const AvatarFrame(size: 40),
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
-        ),
+        onPressed: () => openProfile(context),
       );
 }
 
@@ -128,13 +181,13 @@ class _Bell extends ConsumerWidget {
       icon: Badge(
         isLabelVisible: left > 0,
         label: ExcludeSemantics(child: Text('$left')),
-        backgroundColor: AppColors.cyan,
-        textColor: AppColors.onCyan,
+        backgroundColor: context.accent,
+        textColor: context.onAccent,
         child: const Icon(Icons.notifications_outlined),
       ),
       onPressed: () => Navigator.push(
         context,
-        MaterialPageRoute<void>(builder: (_) => const TodayListScreen()),
+        sectionRoute<void>(Section.today, (_) => const TodayListScreen()),
       ),
     );
   }
@@ -149,7 +202,7 @@ class TasksUnavailable extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => tasks.hasError
       ? LoadProblem(
-          what: 'tasks',
+          what: 'to-dos',
           onRetry: () => ref.invalidate(tasksProvider),
         )
       : const Center(child: CircularProgressIndicator());
@@ -168,6 +221,8 @@ class LoadProblem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
+            const Icon(Icons.error_outline, size: 32),
+            const SizedBox(height: 8),
             Text(
               "Your saved $what couldn't be opened. "
               'Nothing has been changed or deleted.',

@@ -3,15 +3,21 @@ import 'xp.dart';
 
 /// One week, Sunday to Saturday. Everything comes from the ledger, so it always
 /// agrees with the total XP, also after an undo.
+///
+/// With [things], the days count finished things and not XP.
 class WeekRecap {
-  WeekRecap(XpLedger ledger, Day day)
+  WeekRecap(XpLedger ledger, Day day, {Map<Day, DayActivity>? things})
       : start = day.sunday,
-        _xpByDay = ledger.xpByDay,
+        _xpByDay = things == null
+            ? ledger.xpByDay
+            : {for (final e in things.entries) e.key: e.value.total},
         workouts = _count(ledger.workouts, day.sunday),
         bosses = _count(ledger.bosses, day.sunday);
 
   /// A Sunday.
   final Day start;
+
+  /// XP, or the number of finished things.
   final Map<Day, int> _xpByDay;
 
   /// Workouts finished, also those that gave no XP.

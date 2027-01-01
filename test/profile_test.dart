@@ -103,6 +103,8 @@ void main() {
 
     ProviderContainer container([List<Level> levels = testLevels]) {
       final c = ProviderContainer(retry: (_, _) => null, overrides: [
+        // These are about the XP that is switched off for now.
+        xpOnProvider.overrideWithValue(true),
         jsonStoreProvider.overrideWithValue(store),
         clockProvider.overrideWithValue(() => now),
         levelListProvider.overrideWithValue(levels),

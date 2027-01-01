@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
@@ -6,14 +7,16 @@ import '../core/day.dart';
 import '../theme/app_theme.dart';
 
 /// Days from [first] to [last], one column for each week. It scrolls sideways
-/// and opens at the end.
-class DayGrid extends StatelessWidget {
+/// and opens at [shown], or else at the end. When [shown] changes to a day that
+/// is out of sight, it scrolls there.
+class DayGrid extends StatefulWidget {
   const DayGrid({
     super.key,
     required this.first,
     required this.last,
     required this.cell,
     required this.dayBuilder,
+    this.shown,
   });
 
   final Day first;
@@ -22,6 +25,54 @@ class DayGrid extends StatelessWidget {
   /// The height and width that each day gets.
   final double cell;
   final Widget Function(Day day) dayBuilder;
+  final Day? shown;
+
+  @override
+  State<DayGrid> createState() => _DayGridState();
+}
+
+class _DayGridState extends State<DayGrid> {
+  late final _scroll =
+      ScrollController(initialScrollOffset: _offsetOf(widget.shown));
+
+  Day get first => widget.first;
+  Day get last => widget.last;
+  double get cell => widget.cell;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Where [day] is, counted from the end, with a little of the next week in
+  /// sight.
+  double _offsetOf(Day? day) => day == null
+      ? 0
+      : max(0, (day.sunday.daysUntil(last.sunday) ~/ 7 - 1.5) * cell);
+
+  @override
+  void didUpdateWidget(DayGrid old) {
+    super.didUpdateWidget(old);
+    final shown = widget.shown;
+    if (shown == null || shown == old.shown || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    final end = shown.sunday.daysUntil(last.sunday) ~/ 7 * cell;
+    if (end >= position.pixels &&
+        end + cell <= position.pixels + position.viewportDimension) {
+      return;
+    }
+    final to = min(_offsetOf(shown), position.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(to);
+    } else {
+      _scroll.animateTo(
+        to,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  }
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
@@ -67,6 +118,7 @@ class DayGrid extends StatelessWidget {
                 dragDevices: PointerDeviceKind.values.toSet(),
               ),
               child: ListView.builder(
+                controller: _scroll,
                 scrollDirection: Axis.horizontal,
                 reverse: true, // opens at the end
                 itemExtent: cell,
@@ -94,7 +146,7 @@ class DayGrid extends StatelessWidget {
   bool _has(Day day) => !day.isBefore(first) && !day.isAfter(last);
 
   Widget _day(Day day) =>
-      _has(day) ? dayBuilder(day) : SizedBox(height: cell);
+      _has(day) ? widget.dayBuilder(day) : SizedBox(height: cell);
 
   /// Above the week that has the first of a month. It may run over the weeks
   /// after it.
@@ -109,7 +161,8 @@ class DayGrid extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.only(left: 3),
             child: Text(
-              day.month == 1
+              // No room for the year in the last two weeks.
+              day.month == 1 && sunday.daysUntil(last) >= 14
                   ? '${_months[0]} ${day.year}'
                   : _months[day.month - 1],
               style: style,

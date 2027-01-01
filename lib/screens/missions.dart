@@ -4,14 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import '../core/day.dart';
 import '../core/today.dart';
 import '../core/zone.dart';
+import '../forge/pushup_controller.dart';
 import '../levels/levels_controller.dart';
 import '../levels/xp_config.dart';
 import '../medicine/dose_record.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
 import '../tasks/task.dart';
+import '../tasks/task_book.dart' show maxHighlights;
 import '../tasks/tasks_controller.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import '../today/today_plan.dart';
 import 'dose_widgets.dart';
 import 'forge_widgets.dart';
@@ -19,10 +22,99 @@ import 'home_shell.dart';
 import 'medicine_editor.dart';
 import 'medicine_screen.dart';
 import 'neon.dart';
+import 'pushup_widgets.dart';
 import 'schedule_picker.dart';
+import 'skill_steps.dart';
 import 'task_actions.dart';
 import 'task_editor.dart';
 import 'task_widgets.dart';
+
+/// Everything for today in three groups: to-dos with medicine, the workout, and
+/// the next step of each skill.
+class TodaySection extends StatelessWidget {
+  const TodaySection({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 16, 0),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Today',
+                style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                      fontWeight: FontWeight.w800,
+                      shadows: neonGlow(context.accent),
+                    ),
+              ),
+            ),
+          ),
+          const Missions(),
+          const SectionTheme(
+            Section.forge,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _GroupTitle(Icons.fitness_center, 'Workout'),
+                TodayWorkouts(),
+              ],
+            ),
+          ),
+          const SectionTheme(
+            Section.skills,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _GroupTitle(Icons.account_tree_outlined, 'Skill Tree'),
+                SkillSteps(),
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
+/// The title of a group, and how much of it is done.
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle(this.icon, this.text, {this.progress});
+
+  final IconData icon;
+  final String text;
+  final String? progress;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 16, 4),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: context.accent),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      text,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (progress case final progress?)
+              Pill(progress, color: context.accent),
+          ],
+        ),
+      );
+}
 
 /// Today's tasks and doses, as cards that are completed with one tap.
 class Missions extends ConsumerWidget {
@@ -37,15 +129,31 @@ class Missions extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(all == 0 ? null : '${plan.done} of $all done'),
-        const _MissionDayLine(),
+        _GroupTitle(
+          Icons.check_circle_outline,
+          'To-dos',
+          progress: all == 0 ? null : '${plan.done} of $all done',
+        ),
+        if (ref.watch(xpOnProvider)) const _MissionDayLine(),
         const MissionProblems(),
         _doses(plan, plan.waiting),
         const _SafetyNote(),
         if (plan.focus.isNotEmpty) const _Label('Focus'),
         _tasks(plan, plan.focus),
+        if (plan.focus.isEmpty && plan.open.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 2),
+            child: Text(
+              'Tap a star to do that one first. You can pick up to '
+              '$maxHighlights.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall!
+                  .copyWith(color: AppColors.quietText),
+            ),
+          ),
         if (plan.focus.isNotEmpty && plan.open.isNotEmpty)
-          const _Label('Other tasks'),
+          const _Label('Other to-dos'),
         _tasks(plan, plan.open),
         if (plan.later.isNotEmpty) const _Label('Later today'),
         _doses(plan, plan.later),
@@ -54,41 +162,6 @@ class Missions extends ConsumerWidget {
         _doses(plan, plan.answered),
         _tasks(plan, plan.finished),
       ],
-    );
-  }
-}
-
-/// The title, which is always there, and how much is done.
-class _Header extends StatelessWidget {
-  const _Header(this.progress);
-
-  final String? progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 16, 6),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              "Today's missions",
-              style: text.titleLarge!.copyWith(
-                fontWeight: FontWeight.w800,
-                shadows: neonGlow(AppColors.cyan),
-              ),
-            ),
-          ),
-          if (progress case final progress?)
-            Pill(progress, color: AppColors.cyan),
-        ],
-      ),
     );
   }
 }
@@ -170,41 +243,30 @@ class _NothingLeft extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final today = ref.watch(todayProvider);
     final next = ref.watch(medicineProvider).value?.nextDoseAfter(today)?.key;
-    return NeonCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            finished ? "That's everything for today." : 'No missions yet today.',
-            textAlign: TextAlign.center,
-            style: text.titleMedium,
-          ),
-          if (!finished) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Add one small thing to get going.',
-              textAlign: TextAlign.center,
+    if (finished) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+        child: Text("That's everything for today.", style: text.titleSmall),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AddLine(
+          'No to-dos yet. Add one',
+          onTap: () => ref.read(addMissionFocusProvider).requestFocus(),
+        ),
+        // Otherwise a medicine added after its time seems to be missing.
+        if (next != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+            child: Text(
+              'Next medicine: ${dayLabel(context, next.day, today)}, '
+              '${next.time.label}',
               style: text.bodyMedium!.copyWith(color: AppColors.quietText),
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('Add a mission'),
-              onPressed: () => ref.read(addMissionFocusProvider).requestFocus(),
-            ),
-            // Otherwise a medicine added after its time seems to be missing.
-            if (next != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Next medicine: ${dayLabel(context, next.day, today)}, '
-                '${next.time.label}',
-                textAlign: TextAlign.center,
-                style: text.bodyMedium!.copyWith(color: AppColors.quietText),
-              ),
-            ],
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -219,7 +281,10 @@ class TodayListScreen extends ConsumerWidget {
     final plan = ref.watch(todayPlanProvider);
     final tasks = [...plan.focus, ...plan.open];
     return Scaffold(
-      appBar: AppBar(title: Text(leftLabel(plan.leftWithWorkouts))),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: Text(leftLabel(plan.leftWithWorkouts)),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -231,10 +296,22 @@ class TodayListScreen extends ConsumerWidget {
                 if (plan.doses.isNotEmpty) const _Label('By time'),
                 _doses(plan, plan.doses),
                 const _SafetyNote(),
-                if (plan.workouts > 0) const _Label('Workout'),
-                const WorkoutsToDo(),
+                if (plan.workouts > 0 ||
+                    (ref.watch(pushupProvider).value?.due ?? false))
+                  const _Label('Workout'),
+                const SectionTheme(
+                  Section.forge,
+                  child: Column(children: [WorkoutsToDo(), PushupCard()]),
+                ),
                 if (tasks.isNotEmpty) const _Label('Any time today'),
                 _tasks(plan, tasks),
+                if (plan.leftWithWorkouts == 0)
+                  const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Text(
+                      'You are free. What you plan for today shows here.',
+                    ),
+                  ),
                 if (plan.finished.isNotEmpty) const _Label('Done'),
                 _tasks(plan, plan.finished),
               ],
@@ -249,7 +326,9 @@ class TodayListScreen extends ConsumerWidget {
 String leftLabel(int left) =>
     left == 0 ? 'Nothing left today' : '$left left today';
 
-Widget _doses(TodayPlan plan, List<DoseMission> doses) => Column(
+Widget _doses(TodayPlan plan, List<DoseMission> doses) => SectionTheme(
+    Section.medicine,
+    child: Column(
       children: [
         for (final d in doses)
           DoseCard(
@@ -258,6 +337,7 @@ Widget _doses(TodayPlan plan, List<DoseMission> doses) => Column(
             key: ValueKey('${d.dose.key}'),
           ),
       ],
+    ),
     );
 
 Widget _tasks(TodayPlan plan, List<Task> tasks) => Column(
@@ -323,7 +403,7 @@ class _NextPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const Pill('Next', color: AppColors.cyan, icon: Icons.arrow_forward);
+      Pill('Next', color: context.accent, icon: Icons.arrow_forward);
 }
 
 class TaskCard extends ConsumerWidget {
@@ -337,10 +417,10 @@ class TaskCard extends ConsumerWidget {
     final done = task.isDone;
     final today = ref.watch(todayProvider);
     // What it would give right now, with the streak and the daily limit.
-    final xp = done
-        ? task.award?.xp
-        : task.doneBeforeXp
-            ? null
+    final xp = !ref.watch(xpOnProvider) || (!done && task.doneBeforeXp)
+        ? null
+        : done
+            ? task.award?.xp
             : ref
                 .watch(xpLedgerProvider)
                 .value
@@ -349,7 +429,7 @@ class TaskCard extends ConsumerWidget {
     void set(bool done) => toggleTask(context, ref, task, done: done);
 
     return NeonCard(
-      glow: isNext ? AppColors.cyan : null,
+      glow: isNext ? context.accent : null,
       onTap: done ? null : () => set(true),
       tapHint: 'mark as done',
       padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
@@ -397,7 +477,7 @@ class TaskCard extends ConsumerWidget {
           else
             FocusStar(task),
           IconButton(
-            tooltip: 'Edit task',
+            tooltip: 'Edit to-do',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => editTask(context, ref, task),
           ),
@@ -422,10 +502,11 @@ class DoseCard extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final taken = status == DoseStatus.taken;
     final controller = ref.read(medicineProvider.notifier);
-    final xp = taken
-        ? record?.award?.xp
-        : status == DoseStatus.skipped || yesterday
-            ? null
+    final xp = !ref.watch(xpOnProvider) ||
+            (!taken && (status == DoseStatus.skipped || yesterday))
+        ? null
+        : taken
+            ? record?.award?.xp
             : ref.watch(xpLedgerProvider).value?.forDose(dose.key.day).xp;
 
     void take() => status == DoseStatus.notRecorded
@@ -444,7 +525,7 @@ class DoseCard extends ConsumerWidget {
         );
 
     return NeonCard(
-      glow: isNext ? AppColors.cyan : null,
+      glow: isNext ? context.accent : null,
       color: taken ? AppColors.accentCard : AppColors.card,
       // A dose for later needs its button, so that a stray tap can't record it.
       onTap: mission.isAnswered || status == DoseStatus.upcoming ? null : take,
@@ -461,7 +542,7 @@ class DoseCard extends ConsumerWidget {
                 color: taken
                     ? AppColors.green
                     : status == DoseStatus.due
-                        ? AppColors.cyan
+                        ? context.accent
                         : AppColors.quietText,
               ),
               const SizedBox(width: 12),

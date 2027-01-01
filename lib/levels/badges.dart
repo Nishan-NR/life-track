@@ -12,6 +12,7 @@ class ProfileBadge {
     required this.how,
     required this.icon,
     required this.earned,
+    this.needsXp = false,
   });
 
   final String name;
@@ -20,6 +21,10 @@ class ProfileBadge {
   final String how;
   final IconData icon;
   final bool Function(BadgeFacts) earned;
+
+  /// Whether it is about levels, bosses or the built-in courses. Hidden while
+  /// those are switched off.
+  final bool needsXp;
 }
 
 /// The badges, in the order they are shown. Add, change or remove them here.
@@ -33,7 +38,7 @@ class ProfileBadge {
 final profileBadges = [
   ProfileBadge(
     name: 'First win',
-    how: 'Finish your first task.',
+    how: 'Finish your first to-do.',
     icon: Icons.flag,
     earned: (f) => f.xp.tasks.isNotEmpty,
   ),
@@ -41,7 +46,7 @@ final profileBadges = [
     name: 'Curious mind',
     how: 'Tick your first Skill Tree step.',
     icon: Icons.lightbulb,
-    earned: (f) => f.stepsTicked > 0,
+    earned: (f) => f.stepsTicked > 0 || f.xp.steps.isNotEmpty,
   ),
   ProfileBadge(
     name: 'Warming up',
@@ -60,18 +65,21 @@ final profileBadges = [
     how: 'Finish a whole Skill Tree checklist.',
     icon: Icons.checklist,
     earned: (f) => f.checklistsFinished > 0,
+    needsXp: true,
   ),
   ProfileBadge(
     name: 'Boss beater',
     how: 'Beat your first boss.',
     icon: Icons.emoji_events,
     earned: (f) => f.bossesBeaten >= 1,
+    needsXp: true,
   ),
   ProfileBadge(
     name: 'High five',
     how: 'Reach level 5.',
     icon: Icons.star,
     earned: (f) => f.bossesBeaten >= 4,
+    needsXp: true,
   ),
 ];
 

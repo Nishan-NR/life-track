@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/today.dart';
 import '../core/zone.dart';
 import '../forge/forge_controller.dart';
+import '../forge/pushup_controller.dart';
 import '../medicine/dose_record.dart';
 import '../medicine/medicine.dart';
 import '../medicine/medicine_controller.dart';
@@ -86,6 +87,9 @@ final todayPlanProvider = Provider<TodayPlan>((ref) {
   final tasks = ref.watch(tasksProvider).value ?? TaskBook([]);
   final medicine = ref.watch(medicineProvider).value;
   final forge = ref.watch(forgeProvider).value;
+  final pushups = ref.watch(pushupProvider).value;
+  final pushupsLeft =
+      (pushups?.due ?? false) && !(pushups!.days[today]?.done ?? false);
   return TodayPlan(
     doses: [
       if (medicine != null)
@@ -100,9 +104,10 @@ final todayPlanProvider = Provider<TodayPlan>((ref) {
     open: tasks.openOn(today),
     finished: tasks.finishedOn(today),
     earlier: tasks.toMoveOrDrop(today),
-    workouts: forge == null
-        ? 0
-        : forge.plannedOn(today, today).length +
-            (forge.session == null ? 0 : 1),
+    workouts: (forge == null
+            ? 0
+            : forge.plannedOn(today, today).length +
+                (forge.session == null ? 0 : 1)) +
+        (pushupsLeft ? 1 : 0),
   );
 });

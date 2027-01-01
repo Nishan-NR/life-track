@@ -1,0 +1,35 @@
+# LIFE TRACK SKILL FILE
+#
+# Write your answers under each question, one on each line.
+# Lines that start with # are only notes. The app skips them.
+# When you are done: Skill Tree > Add a skill > Choose my file.
+
+
+1. What skill do you want to learn?
+# For example: Guitar
+
+
+
+2. Which topics are inside this skill?
+# One topic on each line, easiest first. Add as many as you like.
+# For example: Holding the guitar
+
+
+
+3. Which challenges do you want to beat?
+# One challenge on each line: something to do or make that proves you can.
+# You can end a line with (easy), (medium) or (hard).
+# The app puts each challenge in a fitting level for you.
+# For example: Play one song from start to end (medium)
+
+
+
+4. How many levels do you want?
+# A number from 1 to 20. Leave it empty and the app decides.
+
+
+
+5. Where will you learn it?
+# Links, one on each line. You can leave this empty.
+# For example: https://www.justinguitar.com
+

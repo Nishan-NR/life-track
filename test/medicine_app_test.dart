@@ -313,7 +313,7 @@ void main() {
       await addMine([eight]);
       (store as FakeStore).saved['tasks'] = 'broken';
       await openApp(tester);
-      expect(find.textContaining("saved tasks couldn't"), findsOneWidget);
+      expect(find.textContaining("saved to-dos couldn't"), findsOneWidget);
       expect(find.textContaining('Mine'), findsOneWidget);
     });
   });

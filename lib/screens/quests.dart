@@ -6,6 +6,7 @@ import '../levels/levels_controller.dart';
 import '../levels/xp_config.dart';
 import '../quests/quests.dart';
 import '../theme/app_theme.dart';
+import 'back.dart';
 import 'home_shell.dart';
 import 'neon.dart';
 import 'task_actions.dart';
@@ -28,7 +29,7 @@ class DailyQuests extends ConsumerWidget {
     if (data == null) return const SizedBox.shrink();
     void edit() => Navigator.push(
           context,
-          MaterialPageRoute<void>(builder: (_) => const QuestsScreen()),
+          sectionRoute<void>(Section.today, (_) => const QuestsScreen()),
         );
     if (!data.isOn || data.quests.isEmpty) {
       return Align(
@@ -40,7 +41,9 @@ class DailyQuests extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
             ),
             icon: const Icon(Icons.wb_sunny_outlined),
-            label: const Text('Daily quests'),
+            label: Text(
+              data.isOn ? 'Add daily quests' : 'Turn on daily quests',
+            ),
             onPressed: edit,
           ),
         ),
@@ -90,7 +93,8 @@ class _QuestRow extends ConsumerWidget {
         ? data.done[today]![quest.id]!.xp
         : ref.watch(xpLedgerProvider).value?.forQuest(today).xp;
     final controller = ref.read(questsProvider.notifier);
-    final pill = xp == null
+    final xpOn = ref.watch(xpOnProvider);
+    final pill = xp == null || !xpOn
         ? null
         : Pill(
             xp == 0 ? 'Streak only' : '$xp XP',
@@ -170,6 +174,7 @@ class QuestsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(questsProvider).value;
     final controller = ref.read(questsProvider.notifier);
+    final xpOn = ref.watch(xpOnProvider);
     final quiet = Theme.of(context)
         .textTheme
         .bodyMedium!
@@ -200,7 +205,10 @@ class QuestsScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily quests')),
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text('Daily quests'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -213,7 +221,8 @@ class QuestsScreen extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                         child: Text(
-                          'Small things for every day, $questXp XP each. They '
+                          'Small things for every day'
+                          '${xpOn ? ', $questXp XP each' : ''}. They '
                           'start fresh each morning, and a quest you leave '
                           'just passes. You tick them yourself: the app does '
                           'not measure steps or anything else.',
@@ -282,6 +291,7 @@ class _NameDialog extends StatefulWidget {
 
 class _NameDialogState extends State<_NameDialog> {
   late final _name = TextEditingController(text: widget.name);
+  String? _problem;
 
   @override
   void dispose() {
@@ -290,11 +300,14 @@ class _NameDialogState extends State<_NameDialog> {
   }
 
   void _save() {
-    if (_name.text.trim().isNotEmpty) Navigator.pop(context, _name.text);
+    if (_name.text.trim().isEmpty) {
+      return setState(() => _problem = 'Add a name first.');
+    }
+    Navigator.pop(context, _name.text);
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => TextGuard([_name], child: AlertDialog(
         scrollable: true,
         title: Text(widget.name == null ? 'New quest' : 'Change quest'),
         content: TextField(
@@ -302,7 +315,10 @@ class _NameDialogState extends State<_NameDialog> {
           autofocus: true,
           maxLength: 60,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Quest'),
+          decoration: InputDecoration(
+            labelText: 'Quest',
+            error: _problem == null ? null : ProblemText(_problem!),
+          ),
           onSubmitted: (_) => _save(),
         ),
         actions: [
@@ -312,5 +328,5 @@ class _NameDialogState extends State<_NameDialog> {
           ),
           FilledButton(onPressed: _save, child: const Text('Save')),
         ],
-      );
+      ));
 }

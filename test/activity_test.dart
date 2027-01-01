@@ -103,8 +103,6 @@ void main() {
 
     await activities.start(Activity.weights);
     expect(await activities.finish(seconds: 5), isNull, reason: 'none done');
-    await activities.setTick(0, 0, ticked: true);
-    expect((await saved()).session!.setsDone, 0, reason: 'no reps yet');
     await activities.setReps(0, 0, 12);
     await activities.setTick(0, 0, ticked: true);
     expect((await saved()).session!.rest!.seconds, 60);
@@ -132,7 +130,8 @@ void main() {
     await activities.setTick(0, 0, ticked: true);
     expect((await saved()).session!.rest, isNull, reason: 'rest is off');
     await activities.setReps(0, 0, null);
-    expect((await saved()).session!.setsDone, 0);
+    expect((await saved()).session!.setsDone, 1, reason: 'stays ticked');
+    await activities.setTick(0, 0, ticked: false);
     await activities.removeExercise('weights', 'Squat');
     expect((await saved()).session!.exercises.single.name, 'Row');
     expect((await saved()).logs, hasLength(1));

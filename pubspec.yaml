@@ -42,6 +42,7 @@ dependencies:
   url_launcher: ^6.3.3
   nepali_utils: ^4.0.0
   health: ^14.0.0
+  file_picker: ^13.6.3
 # The real package needs an extra Visual Studio component. See its README.md.
 dependency_overrides:
   flutter_local_notifications_windows:
@@ -69,6 +70,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # The question file for adding a skill, and a filled-in example.
+  assets:
+    - assets/skills/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -6,6 +6,7 @@ import 'package:flutter_application_1/core/nepali_date.dart';
 import 'package:flutter_application_1/core/today.dart';
 import 'package:flutter_application_1/core/zone.dart';
 import 'package:flutter_application_1/data/json_store.dart';
+import 'package:flutter_application_1/levels/levels_controller.dart';
 import 'package:flutter_application_1/main.dart';
 import 'package:flutter_application_1/medicine/dose_record.dart';
 import 'package:flutter_application_1/medicine/medicine.dart';
@@ -80,6 +81,8 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       final c = ProviderContainer(retry: (_, _) => null, overrides: [
+        // These are about the XP that is switched off for now.
+        xpOnProvider.overrideWithValue(true),
         jsonStoreProvider.overrideWithValue(store),
         clockProvider.overrideWithValue(
             () => zone.instant(Day.of(wall), ClockTime(wall.hour, wall.minute))),

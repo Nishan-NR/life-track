@@ -156,11 +156,11 @@ void main() {
     openToday(c);
     await tester.pumpAndSettle();
     expect(find.text('Half'), findsOneWidget);
-    await tap(tester, find.byType(BackButton));
+    await tap(tester, find.byTooltip('Back'));
     await tap(tester, find.text('Keep editing'));
     expect(find.text('Half'), findsOneWidget);
-    await tap(tester, find.byType(BackButton));
-    await tap(tester, find.text('Leave'));
+    await tap(tester, find.byTooltip('Back'));
+    await tap(tester, find.text('Discard'));
     expect(find.text('Half'), findsNothing);
     expect((await saved()).plan.workouts, isEmpty);
   });
@@ -191,11 +191,11 @@ void main() {
     expect(find.text('Start'), findsOneWidget);
   });
 
-  testWidgets('a whole workout, from Today to its XP and back', (tester) async {
+  testWidgets('a whole workout, from Today to done and back', (tester) async {
     await save(loop: WorkoutLoop.ordered(slots, day), rest: 60);
     await open(tester);
     expect(find.byTooltip('1 left today'), findsOneWidget);
-    expect(find.text('No missions yet today.'), findsOneWidget);
+    expect(find.text('No to-dos yet. Add one'), findsOneWidget);
     await tap(tester, find.text('Start'));
     expect(find.text('0 of 5 sets done'), findsOneWidget);
 
@@ -221,7 +221,7 @@ void main() {
     await tap(tester, find.text('Continue').last);
     await tap(tester, find.text('Finish'));
     expect(find.byType(SessionScreen), findsNothing);
-    expect(find.text('Workout done! +25 XP'), findsOneWidget);
+    expect(find.text('Workout done!'), findsOneWidget);
     expect((await XpRepository(store).load()).total, 25);
     expect((await saved()).session, isNull);
 
@@ -232,8 +232,8 @@ void main() {
     await tap(tester, find.text('Finish'));
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Done, 25 XP'), findsOneWidget);
-    expect(find.text('25 of 150 XP'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('1 day streak'), findsOneWidget);
     expect(find.byTooltip('Nothing left today'), findsOneWidget);
     await tap(
         tester,
@@ -278,7 +278,7 @@ void main() {
     expect(start('Push'), findsWidgets);
     await tap(tester, find.text('Skip this one'));
     await tap(tester, find.text('Pause'));
-    expect(find.text('Start'), findsNothing);
+    expect(start('Pull'), findsNothing);
     expect(find.text('Nothing planned'), findsNWidgets(7));
     await tap(tester, find.text('Resume'));
     expect(start('Pull'), findsWidgets);
@@ -315,7 +315,8 @@ void main() {
             RegExp('overdue|missed|late', caseSensitive: false)),
         findsNothing);
     await tap(tester, find.text('Move to today'));
-    expect(find.text('Start'), findsOneWidget);
+    // The other one is for pushups.
+    expect(find.text('Start'), findsNWidgets(2));
   });
 
   testWidgets('the calendar shows loops, one-offs and rest days',
@@ -326,6 +327,7 @@ void main() {
     );
     await open(tester);
     await tab(tester, 'Calendar');
+    await tap(tester, find.text('Month'));
     Finder bar(int d) => find.byKey(ValueKey('bar-2026-12-$d'));
     expect(bar(23), findsOneWidget);
     expect(bar(24), findsOneWidget);
@@ -334,7 +336,7 @@ void main() {
     await tap(tester, find.text('25'));
     expect(find.text('Rest day'), findsOneWidget);
     await tap(tester, find.text('28'));
-    expect(find.text('2 exercises, just this day'), findsOneWidget);
+    expect(find.textContaining('2 exercises, just this day'), findsOneWidget);
     await tap(tester, find.byTooltip('Take off this day'));
     expect((await saved()).plan.once, isEmpty);
     expect(find.text('Rest day'), findsOneWidget);
@@ -363,8 +365,7 @@ void main() {
     await open(tester);
     await tab(tester, 'The Forge');
     final menu = find.byTooltip('More for Push');
-    await tap(tester, menu);
-    await tap(tester, find.text('Plan for a date'));
+    await tap(tester, find.text('Plan for a date').first);
     await tap(tester, find.text('28'));
     await tap(tester, find.text('OK'));
     expect((await saved()).plan.once.single.day, Day(2026, 12, 28));
@@ -391,7 +392,7 @@ void main() {
     expect(find.textContaining("saved workouts couldn't be opened"),
         findsWidgets);
     expect(find.byType(Missions), findsOneWidget);
-    expect(find.text('No missions yet today.'), findsOneWidget);
+    expect(find.text('No to-dos yet. Add one'), findsOneWidget);
     expect(store.saved['forge'], 'broken');
   });
 
@@ -411,10 +412,12 @@ void main() {
         }
 
         await open(tester,
-            size: const Size(320, 6000), textScale: scale, reduceMotion: true);
+            size: const Size(320, 12000), textScale: scale, reduceMotion: true);
         await check('Today');
         await tab(tester, 'Calendar');
         await check('Calendar');
+        await tap(tester, find.text('Year'));
+        await check('Calendar year');
         await tab(tester, 'The Forge');
         await check('The Forge');
         await tap(tester, find.text('Edit loop'));
@@ -428,7 +431,7 @@ void main() {
         await tap(tester, find.text('Cancel'));
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tap(tester, find.text('Start'));
+        await tap(tester, find.text('Start').first);
         await tester.tap(find.text('Set 1').first);
         await tester.pumpAndSettle();
         expect(find.text('Skip rest'), findsOneWidget);

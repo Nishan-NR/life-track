@@ -1,4 +1,5 @@
 import '../core/day.dart';
+import 'weight.dart';
 
 class Exercise {
   const Exercise({
@@ -7,6 +8,7 @@ class Exercise {
     required this.amount,
     this.timed = false,
     this.weight = '',
+    this.weighted,
     this.rest,
   });
 
@@ -17,6 +19,7 @@ class Exercise {
       amount: json['amount'] as int,
       timed: json['timed'] as bool? ?? false,
       weight: json['weight'] as String? ?? '',
+      weighted: json['weighted'] as bool?,
       rest: json['rest'] as int?,
     );
     if (exercise.sets < 1 || exercise.sets > mostSets) {
@@ -34,8 +37,18 @@ class Exercise {
   final int amount;
   final bool timed;
 
-  /// In the user's own words, such as "20 kg".
+  /// A note in the user's own words, such as "20 kg" or "the blue band".
   final String weight;
+
+  /// Whether each set has a weight to type. Null if that was never chosen, as in
+  /// workouts saved before weights were added.
+  final bool? weighted;
+
+  /// The weight in the note, if it can only mean one thing.
+  Weight? get noteWeight => Weight.fromNote(weight);
+
+  /// Sets that are measured in seconds have no weight to type.
+  bool get usesWeight => !timed && (weighted ?? noteWeight != null);
 
   /// Seconds to rest after a set, if any.
   final int? rest;
@@ -52,6 +65,7 @@ class Exercise {
         'amount': amount,
         if (timed) 'timed': true,
         if (weight.isNotEmpty) 'weight': weight,
+        'weighted': ?weighted,
         'rest': ?rest,
       };
 }

@@ -60,19 +60,21 @@ void main() {
     await tester.tap(find.text('28'));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Add task'));
+    await tester.tap(find.byTooltip('Add to-do'));
     await tester.pumpAndSettle();
     expect((await saved()).single.day, Day(2026, 12, 28));
     expect(find.text('Dentist'), findsNothing);
 
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('dot-2026-12-28')), findsOneWidget);
     await tester.tap(find.text('28'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byTooltip('Edit task'));
+    await tester.ensureVisible(find.byTooltip('Edit to-do'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Edit task'));
+    await tester.tap(find.byTooltip('Edit to-do'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.descendant(
@@ -89,7 +91,7 @@ void main() {
       Task(id: 'a', title: 'Laundry', day: today.addDays(-2)),
       Task(id: 'b', title: 'Old idea', day: today.addDays(-1)),
     ]);
-    expect(find.text('2 tasks from earlier days'), findsOneWidget);
+    expect(find.text('2 to-dos from earlier days'), findsOneWidget);
     expect(find.textContaining(RegExp('overdue|late', caseSensitive: false)),
         findsNothing);
 
@@ -120,7 +122,7 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
     await tester.pumpAndSettle();
     expect(find.text('Tomorrow thing'), findsOneWidget);
-    expect(find.text('1 task from an earlier day'), findsOneWidget);
+    expect(find.text('1 to-do from an earlier day'), findsOneWidget);
   });
 
   testWidgets('unreadable data shows a message and is left alone',
